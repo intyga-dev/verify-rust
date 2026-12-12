@@ -70,7 +70,7 @@ pub fn merkle_root(leaves: &[String]) -> String {
     }
     let mut level: Vec<String> = leaves.to_vec();
     while level.len() > 1 {
-        let mut next: Vec<String> = Vec::with_capacity((level.len() + 1) / 2);
+        let mut next: Vec<String> = Vec::with_capacity(level.len().div_ceil(2));
         let mut i = 0;
         while i < level.len() {
             let left = &level[i];
@@ -180,7 +180,7 @@ pub fn verify_merkle_proof(
 }
 
 /// Read a leaf-row field as a JSON Value (String or Null), from the DEWP intyga.v1 profile row.
-fn field<'a>(row: &'a Value, key: &str) -> Value {
+fn field(row: &Value, key: &str) -> Value {
     row.get(key).cloned().unwrap_or(Value::Null)
 }
 
@@ -516,7 +516,7 @@ impl SignedAnchor {
     /// refused rather than hashed.
     pub fn is_well_formed(&self) -> bool {
         // §5.2 algorithm registry: the label is signed, so any other one is not a §5.2 anchor.
-        matches!(self.algorithm.as_str(), "ES256" | "Ed25519" | "RSA-PSS")
+        ANCHOR_ALGORITHMS.contains(&self.algorithm.as_str())
             && is_hash64(&self.daily_root)
             && parse_anchor_timestamp_ms(&self.timestamp).is_some()
             && is_seq(&self.seq_start)
@@ -524,6 +524,12 @@ impl SignedAnchor {
             && is_hash64(&self.chain_hash)
     }
 }
+/// DEWP §5.2 anchor algorithm registry. The label is signed, so an anchor carrying any other one is
+/// not a §5.2 anchor and is refused before a key is consulted. `ML-DSA-65` (ADR 032) is pure ML-DSA-65
+/// with an empty context over the raw 32-byte digest; without the `pq` feature such an anchor is
+/// well formed but never verifies.
+pub const ANCHOR_ALGORITHMS: [&str; 4] = ["ES256", "Ed25519", "RSA-PSS", crate::dual::ML_DSA_65];
+
 #[derive(Debug, Clone)]
 pub enum AnchorQuorum {
     AllMustAgree,
@@ -537,6 +543,14 @@ pub struct AnchorPolicy {
     /// Bound on how long after the checkpoint's claimed time an EXTERNAL witness (Rekor
     /// integratedTime, TSA genTime) may first have seen the anchor. None ⇒ the DEWP §5.3 default.
     pub max_anchor_lag_seconds: Option<i64>,
+    /// ADR 032 / DEWP §5.3: for each listed algorithm, at least one anchor that COUNTS toward the
+    /// quorum (same root, same position and time rules) must carry it. Only DEWP-signed (SELF or
+    /// kind-less) anchors satisfy it — their signature is checked under the labelled algorithm,
+    /// whereas an external witness's label is the producer's claim. An algorithm this verifier does
+    /// not know (or `ML-DSA-65` without the `pq` feature) refuses the whole quorum. `None` is no
+    /// requirement. Typed as strings, so the reference's "not an array of names" refusal is the type
+    /// boundary here.
+    pub required_algorithms: Option<Vec<String>>,
 }
 /// DEWP §5.3 default time bound. An anchor witnessed later proves only that the root existed when it
 /// was finally witnessed — exactly what re-anchoring a rewritten old root today produces.
@@ -644,6 +658,15 @@ pub fn verify_signed_anchor(anchor: &SignedAnchor, trusted_key: &str) -> bool {
                         .map(|s| k.verify(&digest, &s).is_ok())
                 })
                 .unwrap_or(false)
+        }
+        // ADR 032: pure ML-DSA-65, empty context, over the raw digest. The key must be exactly an
+        // ML-DSA-65 SPKI, so another parameter set (or any other key type) never verifies under this
+        // label, and the signature exactly 3309 bytes.
+        crate::dual::ML_DSA_65 => {
+            crate::dual::ml_dsa_supported()
+                && key.len() == crate::dual::ML_DSA_65_SPKI_LENGTH
+                && key.starts_with(&crate::dual::ML_DSA_65_SPKI_PREFIX)
+                && crate::dual::verify_ml_dsa_65(&key, &digest, &sig)
         }
         "RSA-PSS" => {
             use rsa::signature::Verifier;
@@ -777,6 +800,20 @@ where
             _ => (false, None),
         }
     };
+    // Validate the caller's algorithm requirement first: an unknown entry must refuse, never be read
+    // as "no requirement".
+    if let Some(unknown) = policy.required_algorithms.iter().flatten().find(|alg| {
+        !ANCHOR_ALGORITHMS.contains(&alg.as_str())
+            || (alg.as_str() == crate::dual::ML_DSA_65 && !crate::dual::ml_dsa_supported())
+    }) {
+        return AnchorQuorumResult {
+            reason: Some(format!(
+                "anchor policy requires algorithm {}, which this verifier does not support",
+                serde_json::Value::String(unknown.clone())
+            )),
+            ..Default::default()
+        };
+    }
     let max_lag = policy
         .max_anchor_lag_seconds
         .unwrap_or(DEFAULT_MAX_ANCHOR_LAG_SECONDS);
@@ -824,6 +861,8 @@ where
         }
     }
     let mut issuers = std::collections::BTreeSet::new();
+    // Algorithms of counted SELF anchors, for `required_algorithms`.
+    let mut counted_algorithms = std::collections::BTreeSet::<&str>::new();
     let mut witness_times = std::collections::BTreeMap::<String, i64>::new();
     let mut notes = Vec::<String>::new();
     let mut tsa = 0;
@@ -870,6 +909,9 @@ where
             }
         }
         issuers.insert(a.issuer.clone());
+        if matches!(a.kind.as_deref(), None | Some("SELF")) {
+            counted_algorithms.insert(a.algorithm.as_str());
+        }
     }
     let present = anchors
         .iter()
@@ -882,7 +924,15 @@ where
         AnchorQuorum::NOfM => policy.required_anchors,
     };
     let count = issuers.len();
-    let ok = count >= need && count >= 1;
+    let quorum_met = count >= need && count >= 1;
+    // Each missing algorithm once, in the caller's order.
+    let mut missing: Vec<&str> = Vec::new();
+    for alg in policy.required_algorithms.iter().flatten() {
+        if !counted_algorithms.contains(alg.as_str()) && !missing.contains(&alg.as_str()) {
+            missing.push(alg.as_str());
+        }
+    }
+    let ok = quorum_met && missing.is_empty();
     if tsa > 0 {
         notes.push(format!("{tsa} RFC 3161 TSA anchor(s) over this root are not verified; configure RFC3161 trust/OpenSSL or inspect evidence"));
     }
@@ -890,10 +940,16 @@ where
         ok,
         verified_issuers: issuers.into_iter().collect(),
         divergence: false,
-        reason: if ok {
-            None
-        } else {
+        // The quorum shortfall takes precedence over a missing algorithm.
+        reason: if !quorum_met {
             Some(format!("anchor quorum not met ({count}/{need})"))
+        } else if !missing.is_empty() {
+            Some(format!(
+                "no counted anchor carries required algorithm(s) {}",
+                missing.join(", ")
+            ))
+        } else {
+            None
         },
         note: if notes.is_empty() {
             None
@@ -1249,9 +1305,90 @@ mod tests {
         assert_eq!(parse_anchor_timestamp_ms("2026-02-30T00:00:00.000Z"), None);
         assert_eq!(parse_anchor_timestamp_ms("2026-09-16T00:00:00Z"), None);
         assert_eq!(parse_anchor_timestamp_ms("2026-09-16T00:00:60.000Z"), None);
-        assert_eq!(
-            parse_anchor_timestamp_ms("2028-02-29T00:00:00.000Z").is_some(),
-            true
-        );
+        assert!(parse_anchor_timestamp_ms("2028-02-29T00:00:00.000Z").is_some());
+    }
+
+    /// ADR 032 / DEWP §5.3 `requiredAlgorithms` reasons, over the shared `postQuantum` anchors:
+    /// unknown before anything else, the quorum shortfall before a missing algorithm, each missing
+    /// algorithm once. Without the `pq` feature `ML-DSA-65` is itself unsupported.
+    #[test]
+    fn required_algorithms_reasons() {
+        let v: Value = serde_json::from_str(include_str!(
+            "../vectors/verifier-parity-vectors.json"
+        ))
+        .unwrap();
+        let section = &v["postQuantum"];
+        let case = |name: &str| {
+            section["bundles"]["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == name)
+                .unwrap()
+                .clone()
+        };
+        let keys = section["keys"].as_array().unwrap().clone();
+        let resolve = move |a: &SignedAnchor| {
+            keys.iter()
+                .find(|k| k["id"].as_str() == Some(a.key_id.as_str()))
+                .and_then(|k| k["spkiB64"].as_str())
+                .map(str::to_owned)
+        };
+        let anchors = |name: &str| -> Vec<SignedAnchor> {
+            serde_json::from_value(case(name)["bundle"]["anchors"].clone()).unwrap()
+        };
+        let root = "7f86331228605b4bed144c1d86d3373c4e669f45fbeff7087d31369696474373";
+        let policy = |required: usize, algs: &[&str]| AnchorPolicy {
+            required_anchors: required,
+            trusted_issuers: vec![
+                "https://anchor-pq.example".into(),
+                "https://anchor-ec.example".into(),
+            ],
+            quorum: AnchorQuorum::NOfM,
+            max_anchor_lag_seconds: None,
+            required_algorithms: Some(algs.iter().map(|a| a.to_string()).collect()),
+        };
+        let run = |set: &[SignedAnchor], p: &AnchorPolicy| {
+            verify_anchor_quorum(set, root, p, &resolve, &[], &ExternalAnchorKeys::default())
+        };
+        let both = anchors("pq-anchor-required-algorithms-both-satisfied");
+        let es_only = anchors("pq-anchor-required-algorithms-unsatisfied");
+        let unsupported_ml_dsa =
+            "anchor policy requires algorithm \"ML-DSA-65\", which this verifier does not support";
+
+        let r = run(&both, &policy(2, &["ML-DSA-65", "SLH-DSA-SHA2-128s"]));
+        assert!(!r.ok);
+        if crate::dual::ml_dsa_supported() {
+            assert_eq!(
+                r.reason.as_deref(),
+                Some("anchor policy requires algorithm \"SLH-DSA-SHA2-128s\", which this verifier does not support")
+            );
+            let r = run(&both, &policy(2, &["ES256", "ML-DSA-65"]));
+            assert!(r.ok, "{:?}", r.reason);
+            let r = run(&es_only, &policy(1, &["ML-DSA-65", "ES256", "ML-DSA-65"]));
+            assert!(!r.ok);
+            assert_eq!(
+                r.reason.as_deref(),
+                Some("no counted anchor carries required algorithm(s) ML-DSA-65")
+            );
+            let r = run(&es_only, &policy(1, &["RSA-PSS", "ML-DSA-65"]));
+            assert_eq!(
+                r.reason.as_deref(),
+                Some("no counted anchor carries required algorithm(s) RSA-PSS, ML-DSA-65")
+            );
+            // The quorum shortfall takes precedence.
+            let r = run(&es_only, &policy(2, &["ML-DSA-65"]));
+            assert_eq!(r.reason.as_deref(), Some("anchor quorum not met (1/2)"));
+        } else {
+            assert_eq!(r.reason.as_deref(), Some(unsupported_ml_dsa));
+            let r = run(&es_only, &policy(1, &["ML-DSA-65"]));
+            assert_eq!(r.reason.as_deref(), Some(unsupported_ml_dsa));
+            // An ML-DSA-65 anchor never counts without the feature.
+            let mut p = policy(1, &[]);
+            p.trusted_issuers = vec!["https://anchor-pq.example".into()];
+            assert!(!run(&both, &p).ok);
+        }
+        // ES256 alone is satisfiable in every build.
+        assert!(run(&es_only, &policy(1, &["ES256"])).ok);
     }
 }

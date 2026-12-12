@@ -426,9 +426,9 @@ pub fn parse_execution_evidence_statement(
     let value = parse_signed_payload(bytes).ok_or("statement does not parse (DEWP §4.7.7)")?;
     // Integers above 2^53 − 1 are exact here but not in a double-based parser (rule 8).
     if !every_number(&value, &|n| {
-        n.as_u64().map_or(true, |u| u <= MAX_STATEMENT_INTEGER)
+        n.as_u64().is_none_or(|u| u <= MAX_STATEMENT_INTEGER)
             && n.as_i64()
-                .map_or(true, |i| i.unsigned_abs() <= MAX_STATEMENT_INTEGER)
+                .is_none_or(|i| i.unsigned_abs() <= MAX_STATEMENT_INTEGER)
             && number_magnitude(n) <= MAX_STATEMENT_NUMBER
     }) {
         return Err("a statement number exceeds 2^53 - 1".into());

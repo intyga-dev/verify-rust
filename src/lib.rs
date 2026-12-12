@@ -14,6 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 
 pub mod bundle;
 pub mod chain;
+pub mod dual;
 pub mod execution;
 pub mod ledger;
 pub mod rekor;
@@ -241,6 +242,17 @@ pub struct ApprovalRequirement {
         deserialize_with = "present_value_is_true_or_malformed"
     )]
     pub require_enrolled_device: Option<bool>,
+    /// ADR 032 / DIV §4.3.2 "Post-quantum witnesses", the same shape as `require_enrolled_device`:
+    /// `None` is absent; `Some(true)` admits only an `ES256+ML-DSA-65` witness toward the quorum; a
+    /// PRESENT value other than `true` reads as `Some(false)` and is refused as malformed (DIV §5 step
+    /// 3f). Emitted only as the literal `true`, only by the ordinary builders, never with a hardware
+    /// requirement.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value_is_true_or_malformed"
+    )]
+    pub require_post_quantum: Option<bool>,
 }
 
 // Present-but-null is malformed, not absent (DIV §4.3.2: "Malformed optional fields MUST be refused,
@@ -428,6 +440,9 @@ pub struct RequirementFloor {
     /// When true, the signed requirement must also demand an enrolled approver device (DIV §4.3.2).
     #[serde(default)]
     pub require_enrolled_device: bool,
+    /// When true, the signed requirement must also demand a post-quantum witness (ADR 032).
+    #[serde(default)]
+    pub require_post_quantum: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excluded_signer_dids: Option<Vec<String>>,
 }
@@ -492,7 +507,48 @@ fn check_requirement_floor(
             "{WEAKER_REQUIREMENT_REASON}: it does not require an enrolled approver device (DIV §5 step 3d)"
         ));
     }
+    if floor.require_post_quantum && signed.require_post_quantum != Some(true) {
+        return Err(format!(
+            "{WEAKER_REQUIREMENT_REASON}: it does not require a post-quantum witness (DIV §5 step 3d)"
+        ));
+    }
     Ok(())
+}
+
+/// ADR 032 / DIV §5 step 3f reasons. Identical text in every port (pinned by
+/// verifier-parity-vectors.json).
+pub const POST_QUANTUM_MALFORMED_REASON: &str =
+    "requirement.requirePostQuantum must be omitted or true (DIV §4.3.2)";
+pub const POST_QUANTUM_ORDINARY_ONLY_REASON: &str =
+    "requirePostQuantum is defined only for ordinary approval intents (DIV §4.3.2)";
+pub const POST_QUANTUM_WITH_HARDWARE_REASON: &str =
+    "requirePostQuantum cannot be combined with requireHardwareKey or allowedAaguids (DIV §4.3.2)";
+
+/// DIV §5 step 3f (ADR 032), the `requirePostQuantum` twin of [`check_enrolled_device_structure`]:
+/// absent, or exactly `true` on an ordinary intent with no WebAuthn hardware requirement. Checked in
+/// this order — value, payload kind, hardware combination — after step 3e and before step 3d.
+fn check_post_quantum_structure(
+    requirement: &ApprovalRequirement,
+    ordinary: bool,
+) -> Result<(), String> {
+    match requirement.require_post_quantum {
+        None => Ok(()),
+        Some(false) => Err(POST_QUANTUM_MALFORMED_REASON.into()),
+        Some(true) if !ordinary => Err(POST_QUANTUM_ORDINARY_ONLY_REASON.into()),
+        Some(true) if requirement.requires_hardware_credential() => {
+            Err(POST_QUANTUM_WITH_HARDWARE_REASON.into())
+        }
+        Some(true) => Ok(()),
+    }
+}
+
+/// DIV §5 steps 3e then 3f: the enrolled-device and post-quantum structural checks, in that order.
+fn check_signed_flag_structure(
+    requirement: &ApprovalRequirement,
+    ordinary: bool,
+) -> Result<(), String> {
+    check_enrolled_device_structure(requirement, ordinary)?;
+    check_post_quantum_structure(requirement, ordinary)
 }
 
 /// DIV §5 step 3e reasons. Identical text in every port (pinned by verifier-parity-vectors.json).
@@ -542,7 +598,15 @@ fn enrolled_device_fingerprints(
     if keys.is_empty() {
         return Err(ENROLLED_DEVICE_KEYS_REQUIRED_REASON.into());
     }
-    Ok(keys.iter().map(|key| signing_key_identity(key)).collect())
+    Ok(keys.iter().map(|key| enrolled_key_identity(key)).collect())
+}
+
+/// Exact key identity for the enrolled-device list (DIV §4.3.2, ADR 032). Unlike
+/// [`signing_key_identity`] it does NOT alias a dual key with its P-256 component: an enrolled dual
+/// key matches only a witness verified under that dual key, and an enrolled P-256 key only a witness
+/// verified under P-256.
+fn enrolled_key_identity(key: &str) -> Vec<u8> {
+    dual::dual_key_exact_identity(key).unwrap_or_else(|| signing_key_identity(key))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -558,6 +622,12 @@ pub struct VerifiedAgentAuthority {
     pub expires_at: String,
 }
 
+/// The caller's resolver for [`ApproverTrustAnchor::Dids`]: one key per DID, `None` for an unknown DID.
+pub type DidResolver = Box<dyn Fn(&str) -> Option<String>>;
+
+/// The caller's resolver for [`ApproverTrustAnchor::DidsMultiKey`]: every key bound to one DID.
+pub type DidMultiKeyResolver = Box<dyn Fn(&str) -> Vec<String>>;
+
 /// The approver keys the relying party trusts, resolved from its OWN key-management policy.
 ///
 /// This is the single most important verification input. Without it, verification would use the
@@ -571,7 +641,7 @@ pub enum ApproverTrustAnchor {
     /// A DID allowlist plus the caller's own resolver. Return None for an unknown DID.
     Dids {
         dids: Vec<String>,
-        resolve: Box<dyn Fn(&str) -> Option<String>>,
+        resolve: DidResolver,
     },
     /// A DID allowlist whose resolver returns EVERY key bound to one DID.
     ///
@@ -583,7 +653,7 @@ pub enum ApproverTrustAnchor {
     /// it names identities.
     DidsMultiKey {
         dids: Vec<String>,
-        resolve: Box<dyn Fn(&str) -> Vec<String>>,
+        resolve: DidMultiKeyResolver,
     },
 }
 
@@ -1121,6 +1191,14 @@ fn canonical_common(
             .as_object_mut()
             .unwrap()
             .insert("requireEnrolledDevice".into(), Value::Bool(true));
+    }
+    // ADR 032: likewise only ever the literal `true`, refused by the public builders on every kind but
+    // `div-intent-verification` and with a hardware requirement.
+    if requirement.require_post_quantum == Some(true) {
+        requirement_value
+            .as_object_mut()
+            .unwrap()
+            .insert("requirePostQuantum".into(), Value::Bool(true));
     }
     (requester_value, requirement_value)
 }
@@ -1813,6 +1891,16 @@ fn validate_identity_extensions(
             return Err(ENROLLED_DEVICE_WITH_HARDWARE_REASON.into());
         }
     }
+    // ADR 032: the same gate for `requirePostQuantum`, checked after the enrolled-device one as the
+    // reference's builder does.
+    if requirement.require_post_quantum == Some(true) {
+        if !ordinary {
+            return Err(POST_QUANTUM_ORDINARY_ONLY_REASON.into());
+        }
+        if requirement.requires_hardware_credential() {
+            return Err(POST_QUANTUM_WITH_HARDWARE_REASON.into());
+        }
+    }
     Ok(())
 }
 
@@ -2064,9 +2152,10 @@ fn verify_approval_receipt_inner(
     // Identity extensions before the signer class (DIV §4.3.2), in the reference's order.
     check_excluded_signers(&requirement, requester)?;
     check_signer_class(&requirement)?;
-    // DIV §5 step 3e, structural half: an offline intent cannot carry requireEnrolledDevice, and an
-    // ordinary one carries it only as `true` without a hardware requirement.
-    check_enrolled_device_structure(&requirement, !offline)?;
+    // DIV §5 steps 3e/3f, structural half: an offline intent cannot carry requireEnrolledDevice or
+    // requirePostQuantum, and an ordinary one carries each only as `true` without a hardware
+    // requirement.
+    check_signed_flag_structure(&requirement, !offline)?;
     check_requirement_floor(&requirement, expected.requirement.as_ref())?;
     // DIV §5-step-3c. Before Local Payload Reconstruction, so an unsupported payload shape does not
     // surface as a params mismatch.
@@ -2366,16 +2455,28 @@ fn verify_approval_receipt_inner(
             continue;
         }
         if requirement.require_hardware_key {
-            if let Some(why) = webauthn::backup_flags_problem(&witness) {
+            if let Some(why) = webauthn::backup_flags_problem(witness) {
                 failures.push(why);
                 continue;
             }
         }
-        // DIV §5 step 7: under requireEnrolledDevice only an ES256 witness under one of the caller's
-        // enrolled device keys counts. The key compared is the TRUSTED one it verified under.
+        // ADR 032 (DIV §5 step 7 analogue): under requirePostQuantum only a verified dual witness
+        // counts. Checked before the enrolled-device rule, as in the reference.
+        if requirement.require_post_quantum == Some(true)
+            && witness.sig_alg.as_deref() != Some(dual::DUAL_SIG_ALG)
+        {
+            failures.push(format!(
+                "signer {} did not sign with an ES256+ML-DSA-65 witness, but the signed policy requires a post-quantum witness",
+                witness.signer_did.as_deref().unwrap_or("")
+            ));
+            continue;
+        }
+        // DIV §5 step 7: under requireEnrolledDevice only an ES256 (or dual) witness under one of the
+        // caller's enrolled device keys counts. The key compared is the TRUSTED one it verified under,
+        // by exact identity: a dual key and its P-256 component are different enrolled keys.
         if enrolled_devices.as_ref().is_some_and(|devices| {
             witness.sig_alg.as_deref() == Some("WEBAUTHN")
-                || !devices.contains(&signing_key_identity(&matched_key))
+                || !devices.contains(&enrolled_key_identity(&matched_key))
         }) {
             failures.push(format!(
                 "signer {} did not sign with an enrolled approver device key, but the signed policy requires one",
@@ -2712,8 +2813,9 @@ pub fn verify_agent_authority(
     // Identity extensions before the signer class (DIV §4.3.2), in the reference's order.
     check_excluded_signers(&requirement, requester)?;
     check_signer_class(&requirement)?;
-    // DIV §5 step 3e: this payload kind can never carry requireEnrolledDevice.
-    check_enrolled_device_structure(&requirement, false)?;
+    // DIV §5 steps 3e/3f: this payload kind can never carry requireEnrolledDevice or
+    // requirePostQuantum.
+    check_signed_flag_structure(&requirement, false)?;
     check_requirement_floor(&requirement, expected.requirement.as_ref())?;
     if expected.target.is_empty() {
         return Err("expected.target is required — it must be YOUR target identifier, asserted independently of the authority (DIV Target Isolation)".into());
@@ -3113,8 +3215,9 @@ pub fn verify_delegation(
     // Identity extensions before the signer class (DIV §4.3.2), in the reference's order.
     check_excluded_signers(&requirement, requester)?;
     check_signer_class(&requirement)?;
-    // DIV §5 step 3e: this payload kind can never carry requireEnrolledDevice.
-    check_enrolled_device_structure(&requirement, false)?;
+    // DIV §5 steps 3e/3f: this payload kind can never carry requireEnrolledDevice or
+    // requirePostQuantum.
+    check_signed_flag_structure(&requirement, false)?;
     check_requirement_floor(&requirement, expected.requirement.as_ref())?;
     if expected.target.is_empty() {
         return Err("expected.target is required — it must be YOUR target identifier, asserted independently of the delegation (DIV Target Isolation)".to_string());
@@ -3223,7 +3326,7 @@ pub fn verify_delegation(
             continue;
         }
         if requirement.require_hardware_key {
-            if let Some(why) = webauthn::backup_flags_problem(&witness) {
+            if let Some(why) = webauthn::backup_flags_problem(witness) {
                 failures.push(why);
                 continue;
             }
@@ -3294,8 +3397,20 @@ fn shared_key_problem(
     None
 }
 
+/// The distinct-key identity of a key string (DIV §4.4.6, ADR 032): the P-256 point for an SPKI, a
+/// COSE_Key or a dual key's P-256 component, so encodings of one key — and a dual key and its P-256
+/// component, or two dual keys sharing one — compare equal; otherwise the decoded bytes. For
+/// duplicate and aliasing checks only, never a trust decision.
+pub fn signing_key_alias_identity(key: &str) -> Vec<u8> {
+    signing_key_identity(key)
+}
+
 /// The fingerprint [`shared_key_problem`] compares keys by.
 fn signing_key_identity(key: &str) -> Vec<u8> {
+    // ADR 032: for distinct-key counting a dual key and its P-256 component are the SAME key.
+    if let Some(point) = dual::dual_key_p256_point(key) {
+        return point;
+    }
     let decoded = webauthn::decode_base64_flexible(key);
     decoded.as_ref().map_or_else(
         |_| key.as_bytes().to_vec(),
@@ -3417,6 +3532,26 @@ fn verify_witness(
             return webauthn::verify_receipt_witness(witness, trusted_key, receipt, opts)
         }
         Some("AUTO_APPROVED") => return Err("unsupported witness signature algorithm".into()),
+        // ADR 032: the dual label is recognised, so it is verified as dual or refused — never retried
+        // as ES256. A trusted P-256-only key fails the dual layout check, and (below) a trusted dual
+        // key never verifies a plain ES256 witness. Case-sensitive: any other spelling is unknown.
+        Some(dual::DUAL_SIG_ALG) => {
+            if !dual::ml_dsa_supported() {
+                return Err(dual::ML_DSA_UNSUPPORTED_REASON.into());
+            }
+            return if dual::verify_dual_signature(
+                trusted_key,
+                &receipt.canonical_payload,
+                &witness.signature,
+            ) {
+                Ok(())
+            } else {
+                Err(
+                    "ES256+ML-DSA-65 dual signature does not verify against the trusted signer key"
+                        .into(),
+                )
+            };
+        }
         // DIV §4.4.2 requires ES256 compatibility for absent and unknown labels.
         _ => {}
     }
@@ -3717,6 +3852,7 @@ mod tests {
             signer_class: "human".into(),
             excluded_signer_dids: None,
             require_enrolled_device: None,
+            require_post_quantum: None,
         };
         for bad in ["", "did:", "not-a-did", "did:with space"] {
             let requester = RequesterIdentity {
@@ -3813,6 +3949,7 @@ mod tests {
             signer_class: "human".into(),
             excluded_signer_dids: None,
             require_enrolled_device: None,
+            require_post_quantum: None,
         };
         let intent = |requirement: &ApprovalRequirement| {
             canonical_intent_payload_with_tenant(
@@ -3955,6 +4092,7 @@ mod tests {
                 require_hardware_key: false,
                 excluded_signer_dids: None,
                 require_enrolled_device: false,
+                require_post_quantum: false,
             },
             RequirementFloor {
                 required_approvals: 1,
@@ -3962,6 +4100,7 @@ mod tests {
                 require_hardware_key: false,
                 excluded_signer_dids: None,
                 require_enrolled_device: false,
+                require_post_quantum: false,
             },
             RequirementFloor {
                 required_approvals: 1,
@@ -3969,6 +4108,7 @@ mod tests {
                 require_hardware_key: true,
                 excluded_signer_dids: None,
                 require_enrolled_device: false,
+                require_post_quantum: false,
             },
         ] {
             expected.requirement = Some(floor.clone());
@@ -4275,6 +4415,10 @@ mod tests {
             // Present-or-absent, as the reference spreads it (DIV §4.3.2).
             require_enrolled_device: i["requirement"]
                 .get("requireEnrolledDevice")
+                .map(|value| value == &Value::Bool(true)),
+            // ADR 032: the same shape.
+            require_post_quantum: i["requirement"]
+                .get("requirePostQuantum")
                 .map(|value| value == &Value::Bool(true)),
         }
     }
@@ -4597,6 +4741,7 @@ mod tests {
             signer_class: "human".to_string(),
             excluded_signer_dids: None,
             require_enrolled_device: None,
+            require_post_quantum: None,
         }
     }
 
@@ -4621,6 +4766,7 @@ mod tests {
             signer_class: "human".to_string(),
             excluded_signer_dids: None,
             require_enrolled_device: None,
+            require_post_quantum: None,
         };
         let got = canonical_intent_payload(
             "prod-db-cluster-01",

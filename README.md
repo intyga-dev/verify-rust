@@ -14,6 +14,16 @@ Depends only on the standard Rust crypto crates (`p256`, `sha2`, …) — no bes
 cargo add intyga-verify
 ```
 
+`ES256+ML-DSA-65` dual witnesses and `ML-DSA-65` DEWP anchors (ADR 032, DIV §4.4.2a) need the
+optional `pq` feature, which adds `aws-lc-rs` (built from C sources, so a C compiler is required):
+
+```sh
+cargo add intyga-verify --features pq
+```
+
+Without it the default dependency set is unchanged, and every dual witness, dual audit leaf and
+`ML-DSA-65` anchor is refused as unsupported — never skipped and never counted.
+
 ## Verify an approval receipt
 
 ```rust

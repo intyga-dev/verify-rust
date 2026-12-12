@@ -327,6 +327,58 @@
         "expiresAt": "2999-01-01T00:00:00.000Z"
       },
       "expected": "{\"actionType\":\"deploy.production\",\"display\":\"Deploy release 2026.10.31 to production\",\"evidence\":null,\"expiresAt\":\"2999-01-01T00:00:00.000Z\",\"nonce\":\"66666666-7777-4000-8000-888888888888\",\"params\":{\"ref\":\"2026.10.31\",\"region\":\"eu-north-1\"},\"requester\":{\"attestation\":null,\"did\":\"did:intyga:agent:ci\"},\"requirement\":{\"allowedAaguids\":[],\"requesterCannotApprove\":true,\"requireEnrolledDevice\":true,\"requireHardwareKey\":false,\"requiredApprovals\":1,\"signerClass\":\"human\"},\"target\":\"prod-deploy\",\"type\":\"div-intent-verification\",\"v\":1}"
+    },
+    {
+      "input": {
+        "target": "prod-treasury",
+        "nonce": "77777777-8888-4000-8000-999999999999",
+        "actionType": "payments.wire",
+        "actionDescription": "Wire EUR 1,000,000 under a post-quantum witness",
+        "params": {
+          "amount": 1000000,
+          "currency": "EUR"
+        },
+        "requester": {
+          "did": "did:intyga:agent-treasury",
+          "attestation": null
+        },
+        "requirement": {
+          "requiredApprovals": 1,
+          "requireHardwareKey": false,
+          "allowedAaguids": [],
+          "requesterCannotApprove": true,
+          "requirePostQuantum": true,
+          "signerClass": "human"
+        },
+        "expiresAt": "2999-01-01T00:00:00.000Z"
+      },
+      "expected": "{\"actionType\":\"payments.wire\",\"display\":\"Wire EUR 1,000,000 under a post-quantum witness\",\"evidence\":null,\"expiresAt\":\"2999-01-01T00:00:00.000Z\",\"nonce\":\"77777777-8888-4000-8000-999999999999\",\"params\":{\"amount\":1000000,\"currency\":\"EUR\"},\"requester\":{\"attestation\":null,\"did\":\"did:intyga:agent-treasury\"},\"requirement\":{\"allowedAaguids\":[],\"requesterCannotApprove\":true,\"requireHardwareKey\":false,\"requirePostQuantum\":true,\"requiredApprovals\":1,\"signerClass\":\"human\"},\"target\":\"prod-treasury\",\"type\":\"div-intent-verification\",\"v\":1}"
+    },
+    {
+      "input": {
+        "target": "prod-deploy",
+        "nonce": "88888888-9999-4000-8000-aaaaaaaaaaaa",
+        "actionType": "deploy.production",
+        "actionDescription": "Deploy release 2026.12.07 from an enrolled post-quantum device",
+        "params": {
+          "ref": "2026.12.07"
+        },
+        "requester": {
+          "did": "did:intyga:agent:ci",
+          "attestation": null
+        },
+        "requirement": {
+          "requiredApprovals": 2,
+          "requireHardwareKey": false,
+          "allowedAaguids": [],
+          "requesterCannotApprove": true,
+          "requireEnrolledDevice": true,
+          "requirePostQuantum": true,
+          "signerClass": "human"
+        },
+        "expiresAt": "2999-01-01T00:00:00.000Z"
+      },
+      "expected": "{\"actionType\":\"deploy.production\",\"display\":\"Deploy release 2026.12.07 from an enrolled post-quantum device\",\"evidence\":null,\"expiresAt\":\"2999-01-01T00:00:00.000Z\",\"nonce\":\"88888888-9999-4000-8000-aaaaaaaaaaaa\",\"params\":{\"ref\":\"2026.12.07\"},\"requester\":{\"attestation\":null,\"did\":\"did:intyga:agent:ci\"},\"requirement\":{\"allowedAaguids\":[],\"requesterCannotApprove\":true,\"requireEnrolledDevice\":true,\"requireHardwareKey\":false,\"requirePostQuantum\":true,\"requiredApprovals\":2,\"signerClass\":\"human\"},\"target\":\"prod-deploy\",\"type\":\"div-intent-verification\",\"v\":1}"
     }
   ],
   "agentIntentPayloads": [

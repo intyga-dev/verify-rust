@@ -55,7 +55,7 @@ pub(crate) fn decode_base64_flexible(s: &str) -> Result<Vec<u8>, base64::DecodeE
             other => other,
         })
         .collect();
-    while normalized.len() % 4 != 0 {
+    while !normalized.len().is_multiple_of(4) {
         normalized.push('=');
     }
     STANDARD.decode(normalized)

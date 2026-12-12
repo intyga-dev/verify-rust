@@ -1,0 +1,36 @@
+{
+  "description": "SDK contract for a refused redemption (POST /authorize/verify) or withdrawal (POST /authorize/:nonce/withdraw). The gateway answers 409 with the public error envelope and names the cause in a response header as one closed code. Every SDK exposes that code, treats a value outside the list as absent (a header sent more than once included: it is absent, never its first value), and refuses a withdraw reason outside withdrawReasons before sending anything. Source of truth: authorizationRefusal and authorizationWithdrawReason in packages/mcp-schemas/src/index.ts.",
+  "header": "x-intyga-refusal",
+  "refusals": [
+    "unknown_nonce",
+    "not_redeemable",
+    "already_used",
+    "not_approved",
+    "withdrawn",
+    "tenant_mismatch",
+    "expired",
+    "not_signable",
+    "action_mismatch",
+    "standing_lost",
+    "discovery_stale",
+    "not_withdrawable"
+  ],
+  "withdrawReasons": ["not_needed", "execution_refused", "superseded"],
+  "withdraw": {
+    "method": "POST",
+    "path": "/authorize/{nonce}/withdraw",
+    "body": { "reason": "execution_refused" },
+    "response": { "ok": true, "status": "WITHDRAWN" }
+  },
+  "statusWithdrawn": "WITHDRAWN",
+  "cases": [
+    { "name": "already-used", "status": 409, "header": "already_used", "refusal": "already_used" },
+    { "name": "action-mismatch", "status": 409, "header": "action_mismatch", "refusal": "action_mismatch" },
+    { "name": "withdrawn", "status": 409, "header": "withdrawn", "refusal": "withdrawn" },
+    { "name": "standing-lost", "status": 409, "header": "standing_lost", "refusal": "standing_lost" },
+    { "name": "unknown-code-is-absent", "status": 409, "header": "something_new", "refusal": null },
+    { "name": "codes-are-case-sensitive", "status": 409, "header": "ALREADY_USED", "refusal": null },
+    { "name": "comma-joined-values-are-not-a-code", "status": 409, "header": "already_used, expired", "refusal": null },
+    { "name": "no-header", "status": 409, "header": null, "refusal": null }
+  ]
+}

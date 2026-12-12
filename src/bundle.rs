@@ -246,12 +246,17 @@ pub fn verify_audit_signature_with_evidence(
     if alg.is_empty() || alg == "AUTO_APPROVED" {
         return result("not_applicable", "No human signature is declared.");
     }
-    if alg != "ES256" && alg != "WEBAUTHN" {
+    let dual = alg == crate::dual::DUAL_SIG_ALG;
+    if alg != "ES256" && alg != "WEBAUTHN" && !dual {
         return result("not_checked", "Unsupported signature algorithm.");
     }
     let present = |v: &Value| v.as_str().is_some_and(|s| !s.is_empty());
     if !present(&c["signature"]) || !present(&c["signedPayload"]) {
         return result("not_checked", "Signature or signed payload is missing.");
+    }
+    // ADR 032: a build without ML-DSA reports a dual leaf unchecked, with the reason — never invalid.
+    if dual && !crate::dual::ml_dsa_supported() {
+        return result("not_checked", crate::dual::ML_DSA_UNSUPPORTED_REASON);
     }
     if (policy.is_some() || evidence.is_some()) && is_execution_evidence_leaf(c) {
         if alg != "ES256" {
@@ -268,11 +273,16 @@ pub fn verify_audit_signature_with_evidence(
         }
         return verify_evidence_signature_at(c, evidence, anchored_time_ms);
     }
-    if policy.is_none() && alg == "ES256" {
+    if policy.is_none() && (alg == "ES256" || dual) {
         if !present(&c["signerPublicKey"]) {
             return result("not_checked", "Signer public key is missing.");
         }
-        return if verify_embedded_signature(c) {
+        let embedded_ok = if dual {
+            verify_dual_leaf(c, c["signerPublicKey"].as_str().unwrap_or(""))
+        } else {
+            verify_embedded_signature(c)
+        };
+        return if embedded_ok {
             result(
                 "verified",
                 "Signature valid under embedded key; signer identity is not established.",
@@ -307,7 +317,10 @@ pub fn verify_audit_signature_with_evidence(
         );
     }
     for key in keys {
-        let valid = if alg == "ES256" {
+        // ADR 032: a dual leaf verifies from the Core preimage (`signedPayload` gives M), both halves.
+        let valid = if dual {
+            verify_dual_leaf(c, key)
+        } else if alg == "ES256" {
             let mut clone = c.clone();
             clone["signerPublicKey"] = Value::String(key.clone());
             verify_embedded_signature(&clone)
@@ -345,6 +358,14 @@ pub fn verify_audit_signature_with_evidence(
     result(
         "invalid",
         "Signature or WebAuthn assertion does not verify under caller trust.",
+    )
+}
+/// An `ES256+ML-DSA-65` leaf signature under `key` (ADR 032, DEWP §4.6.1).
+fn verify_dual_leaf(c: &Value, key: &str) -> bool {
+    crate::dual::verify_dual_signature(
+        key,
+        c["signedPayload"].as_str().unwrap_or(""),
+        c["signature"].as_str().unwrap_or(""),
     )
 }
 pub fn verify_embedded_signature(c: &Value) -> bool {
@@ -1396,6 +1417,9 @@ mod parity_tests {
                 ledger::AnchorQuorum::NOfM
             },
             max_anchor_lag_seconds: p["maxAnchorLagSeconds"].as_i64(),
+            required_algorithms: p
+                .get("requiredAlgorithms")
+                .map(|a| serde_json::from_value(a.clone()).unwrap()),
         }
     }
     fn external_from(options: &Value, keys: &Value) -> ExternalAnchorKeys {
@@ -1473,9 +1497,28 @@ mod parity_tests {
         for c in cases.as_array().unwrap() {
             let b: ProofBundle = serde_json::from_value(c["bundle"].clone()).unwrap();
             let resolver = |a: &SignedAnchor| key_spki(keys, &a.key_id);
+            // postQuantum section: caller signer trust by key id, and requireSignatures.
+            let signature_policy =
+                c["options"]["signerKeyIds"]
+                    .as_object()
+                    .map(|ids| AuditSignaturePolicy {
+                        trusted_signers: ids
+                            .iter()
+                            .map(|(did, ids)| {
+                                let keys = ids
+                                    .as_array()
+                                    .unwrap()
+                                    .iter()
+                                    .map(|id| key_spki(keys, id.as_str().unwrap()).unwrap())
+                                    .collect();
+                                (did.clone(), keys)
+                            })
+                            .collect(),
+                        ..Default::default()
+                    });
             let o = BundleVerifyOptions {
-                signature_policy: None,
-                require_signatures: false,
+                signature_policy,
+                require_signatures: c["options"]["requireSignatures"].as_bool() == Some(true),
                 trusted_root: c["options"]["trustedRoot"].as_str().map(str::to_owned),
                 anchors: c["options"]
                     .get("divergenceAnchors")
@@ -1488,6 +1531,39 @@ mod parity_tests {
                     .map(|v| serde_json::from_value(v.clone()).unwrap()),
             };
             let got = verify_bundle(&b, &o);
+            // ADR 032 without the `pq` feature: a case that needs ML-DSA-65 (a dual leaf, an
+            // ML-DSA-65 anchor or a `requiredAlgorithms` entry naming it) can only fail, and a dual
+            // leaf must say why. Never skipped, never counted.
+            if !crate::dual::ml_dsa_supported() && needs_ml_dsa(c) {
+                assert!(!got.ok, "bundle {} verified without ML-DSA", c["name"]);
+                if c["bundle"]["canonical"]["sigAlg"] == crate::dual::DUAL_SIG_ALG
+                    || c["bundle"]["event"]["sigAlg"] == crate::dual::DUAL_SIG_ALG
+                {
+                    assert_eq!(got.signature.status, "not_checked", "{}", c["name"]);
+                    assert_eq!(
+                        got.signature.reason,
+                        crate::dual::ML_DSA_UNSUPPORTED_REASON,
+                        "{}",
+                        c["name"]
+                    );
+                }
+                if let Some(properties) = c["properties"].as_object() {
+                    for (key, expected) in properties {
+                        let actual = match key.as_str() {
+                            "signatureVerified" => got.properties.signature_verified,
+                            "anchorVerified" => got.properties.anchor_verified,
+                            _ => continue,
+                        };
+                        // Without ML-DSA a property may only be lost, never gained.
+                        assert!(
+                            !actual || expected.as_bool().unwrap(),
+                            "{}:{key}",
+                            c["name"]
+                        );
+                    }
+                }
+                continue;
+            }
             assert_eq!(
                 got.ok,
                 c["ok"].as_bool().unwrap(),
@@ -1525,6 +1601,28 @@ mod parity_tests {
                 }
             }
         }
+    }
+
+    /// Whether a bundle case depends on ML-DSA-65 anywhere: a dual leaf, an ML-DSA-65 anchor, or a
+    /// policy that requires the algorithm.
+    fn needs_ml_dsa(c: &Value) -> bool {
+        c["bundle"].to_string().contains(crate::dual::ML_DSA_65)
+            || c["policy"].to_string().contains(crate::dual::ML_DSA_65)
+    }
+
+    /// The `postQuantum` section's DEWP cases (ADR 032): dual leaves under embedded and caller
+    /// trust, ML-DSA-65 anchors and `requiredAlgorithms`. Own keys; anchors resolve by key id. Its
+    /// receipt sub-sections run in parity_receipts_test.rs.
+    #[test]
+    fn shared_post_quantum_bundle_vectors() {
+        let p = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/vectors/verifier-parity-vectors.json"
+        );
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let section = &v["postQuantum"];
+        assert!(!section["bundles"]["cases"].as_array().unwrap().is_empty());
+        run_bundle_cases(&section["bundles"]["cases"], &section["keys"], None);
     }
 
     #[test]
@@ -1663,6 +1761,7 @@ mod parity_tests {
             trusted_issuers: vec![issuer.clone()],
             quorum: ledger::AnchorQuorum::NOfM,
             max_anchor_lag_seconds: None,
+            required_algorithms: None,
         };
         let mut external = ExternalAnchorKeys::default();
         external.rfc3161.insert(issuer, trust);
@@ -1825,7 +1924,7 @@ pub fn verify_evidence_bundle_with_execution<F: Fn(&SignedAnchor) -> Option<Stri
             // cannot hold its anchors to anything, so it never counts as anchored.
             let position_unknown = expected_by_root
                 .get(root)
-                .map_or(true, |e| e.chain_hash.is_none() || e.anchored_at.is_none());
+                .is_none_or(|e| e.chain_hash.is_none() || e.anchored_at.is_none());
             if position_unknown {
                 r.notes.push(format!("checkpoint for root {root} carries no chainHash/anchoredAt and no trusted checkpoint record supplies them; its anchors cannot be held to a position and time (DEWP §5.3), so it is not anchored"));
             }
@@ -1913,9 +2012,9 @@ pub fn verify_evidence_bundle_with_execution<F: Fn(&SignedAnchor) -> Option<Stri
     r.ok = r.failed.is_empty()
         && !b.entries.is_empty()
         && trusted
-        && o.anchor_policy.as_ref().map_or(true, |_| {
-            r.roots.iter().all(|x| x.anchor_verified == Some(true))
-        });
+        && o.anchor_policy
+            .as_ref()
+            .is_none_or(|_| r.roots.iter().all(|x| x.anchor_verified == Some(true)));
     r
 }
 
@@ -1929,7 +2028,7 @@ fn supported_envelope(protocol: Option<&str>, version: &Value, registry: Option<
     {
         return false;
     }
-    registry.map_or(true, |a| {
+    registry.is_none_or(|a| {
         a["hashAlgorithm"] == "SHA-256"
             && a["serialization"] == "RFC8785-JCS"
             && a["merkleVersion"].as_f64() == Some(1.0)

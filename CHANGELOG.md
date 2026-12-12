@@ -3,6 +3,35 @@
 All notable changes to `intyga-verify` (Rust) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [2.5.0]
+
+- ADR 032 hybrid post-quantum witnesses (DIV 1.4.0 §4.4.2a, DEWP 1.2.0; specification edition
+  1.5.0), behind a new optional cargo feature `pq`
+  (`aws-lc-rs` ≥ 1.19, off by default; the default dependency tree is unchanged). New module
+  `dual`: the `ES256+ML-DSA-65` byte contract (strict padded base64; 2065-byte key = P-256 SPKI ‖
+  ML-DSA-65 SPKI with both fixed prefixes; 3373-byte signature = P1363 r‖s ‖ ML-DSA-65; both halves
+  over `INTYGA-DUAL-SIG-V1:ES256+ML-DSA-65` ‖ 0x00 ‖ payload, ML-DSA pure with an empty context).
+  Without `pq`, a dual witness is refused with `dual::ML_DSA_UNSUPPORTED_REASON` — never skipped,
+  never counted. The label is case-sensitive; any other spelling keeps the ES256 fallback.
+- `ApprovalRequirement::require_post_quantum` / `RequirementFloor::require_post_quantum` (DIV
+  §4.3.2, step 3f, after 3e and before the 3d floor), with the reference's reasons; under it only an
+  `ES256+ML-DSA-65` witness counts (checked before the enrolled-device rule). Enrolled-device keys
+  match exactly (a dual key is not its P-256 component); quorum and duplicate checks alias a dual key
+  with its P-256 component (`signing_key_alias_identity`). A trusted dual key never verifies a plain
+  ES256 witness.
+- DEWP: `ES256+ML-DSA-65` leaves verify from `signedPayload` under embedded or caller trust (without
+  `pq`: `not_checked` with the unsupported reason). `ML-DSA-65` anchors (exact 1974-byte SPKI,
+  3309-byte signature over the raw digest) and `AnchorPolicy::required_algorithms` (only counted
+  SELF anchors satisfy an entry; an unknown entry refuses). `AnchorPolicy` gains the field.
+- Pinned by the `postQuantum` section of `verifier-parity-vectors.json` and the two new
+  `intentPayloads` in `canonical-vectors.json`.
+- Enable with `intyga-verify = { version = "2.5", features = ["pq"] }` (aws-lc-sys needs a C
+  compiler). ES256 keys were already parsed as exact SPKI DER, so a dual key never verified a plain
+  ES256 witness here.
+- Compatibility: verifiers before 2.5.0 refuse dual witnesses and report dual DEWP leaves as
+  `not_checked`, which fails `require_signatures`. Upgrade before relying on receipts or bundles that
+  carry them.
+
 ## [2.4.0]
 
 - Signed instants are compared in milliseconds, as the reference does (audit A-02, 6 Nov 2026): an

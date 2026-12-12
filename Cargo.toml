@@ -1,6 +1,6 @@
 [package]
 name = "intyga-verify"
-version = "2.4.0"
+version = "2.5.0"
 edition = "2021"
 # "Offline" and "no INTYGA secret" are the honest claims. NOT "zero-dependency": this crate
 # declares six crates (serde, p256, …) — the zero-dependency verifier is the TypeScript one.
@@ -23,3 +23,13 @@ sha2 = "0.10"
 ed25519-dalek = { version = "2", features = ["pkcs8"] }
 rsa = { version = "0.9", features = ["sha2"] }
 unicode-normalization = "0.1"
+# ADR 032: ML-DSA-65 for `ES256+ML-DSA-65` dual witnesses and `ML-DSA-65` DEWP anchors. Optional and
+# off by default, so the default dependency tree is unchanged; without the `pq` feature every dual
+# witness, dual leaf and ML-DSA-65 anchor is refused as unsupported (never skipped, never counted).
+# aws-lc-sys builds AWS-LC from C sources and needs a C compiler.
+aws-lc-rs = { version = "1.19", optional = true, default-features = false, features = ["aws-lc-sys"] }
+
+[features]
+default = []
+# Post-quantum (ML-DSA-65) verification through aws-lc-rs.
+pq = ["dep:aws-lc-rs"]

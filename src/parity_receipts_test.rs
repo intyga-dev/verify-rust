@@ -150,7 +150,7 @@ pub(crate) fn localized(text: &str) -> String {
         "the Rust api-name map must name exactly the shared tokens"
     );
     let mut order = tokens.clone();
-    order.sort_by(|a, b| b.len().cmp(&a.len()));
+    order.sort_by_key(|t| std::cmp::Reverse(t.len()));
     let mut out = text.to_string();
     for (i, token) in order.iter().enumerate() {
         out = out.replace(token, &format!("\u{0}{i}\u{0}"));
@@ -325,6 +325,9 @@ fn run_approval_cases(section: &Value, keys: &BTreeMap<String, Value>) {
         } else {
             verify_approval_receipt_with_options(&receipt, &expected, &opts)
         };
+        if dual_case_without_pq(case, &result) {
+            continue;
+        }
         assert_eq!(
             result.is_ok(),
             case["ok"].as_bool().unwrap(),
@@ -453,6 +456,9 @@ fn run_authority_cases(section: &Value, keys: &BTreeMap<String, Value>) {
             &expected,
             &options(&merged(&section["options"], &case["options"])),
         );
+        if dual_case_without_pq(case, &result) {
+            continue;
+        }
         assert_eq!(
             result.is_ok(),
             case["ok"].as_bool().unwrap(),
@@ -582,7 +588,10 @@ fn shared_tenant_binding_verifier_vectors() {
                             ),
                         })
                         .collect();
-                    opts.agent_authority_chain = Some(std::sync::Arc::new(chain));
+                    // The public field is `Arc`; the anchor's resolver closures are deliberately not Send/Sync.
+                    #[allow(clippy::arc_with_non_send_sync)]
+                    let chain = std::sync::Arc::new(chain);
+                    opts.agent_authority_chain = Some(chain);
                 }
                 let receipt: ApprovalReceipt = match serde_json::from_value(case["receipt"].clone())
                 {
@@ -857,6 +866,7 @@ fn shared_execution_evidence_vectors() {
                         AnchorQuorum::NOfM
                     },
                     max_anchor_lag_seconds: p["maxAnchorLagSeconds"].as_i64(),
+                    required_algorithms: None,
                 }),
             resolve_anchor_key: Some(&no_resolver),
             external_keys: ExternalAnchorKeys {
@@ -1074,6 +1084,69 @@ fn shared_enrolled_device_vectors() {
     run_authority_cases(&section["agentAuthority"], &keys);
 }
 
+/// The `postQuantum` section (ADR 032 hybrid witnesses): its own keys; approvals through the
+/// approval harness (dual keys are ordinary trusted keys, enrolled-device lists included), and the
+/// delegation and agent-authority kinds, which may be sealed by dual witnesses but can never carry
+/// `requirePostQuantum`. Runs with and without the `pq` feature (see [`dual_case_without_pq`]).
+#[test]
+fn shared_post_quantum_vectors() {
+    let vectors: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/vectors/verifier-parity-vectors.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let section = &vectors["postQuantum"];
+    let keys = key_table(&section["keys"]);
+    for part in ["approvals", "delegation", "agentAuthority"] {
+        assert!(
+            !section[part]["cases"].as_array().unwrap().is_empty(),
+            "{part}"
+        );
+    }
+    run_approval_cases(&section["approvals"], &keys);
+    run_delegation_cases(&section["delegation"], &keys);
+    run_authority_cases(&section["agentAuthority"], &keys);
+}
+
+/// Without the `pq` feature a case carrying an `ES256+ML-DSA-65` witness can only be refused: an
+/// accepted case must now be refused as unsupported, and a refused one must stay refused — for its
+/// pinned reason (a structural check that runs before any witness) or as unsupported. Returns true
+/// when the case was settled here; with the feature it never is.
+fn dual_case_without_pq<T: std::fmt::Debug>(case: &Value, result: &Result<T, String>) -> bool {
+    if dual::ml_dsa_supported() || !case["receipt"].to_string().contains(dual::DUAL_SIG_ALG) {
+        return false;
+    }
+    let reason = match result {
+        Ok(value) => panic!(
+            "{}: a dual witness verified without ML-DSA: {value:?}",
+            case["name"]
+        ),
+        Err(reason) => reason,
+    };
+    let pinned = case["reason"]
+        .as_str()
+        .map(|exact| localized(exact) == *reason)
+        .or_else(|| {
+            case["reasonIncludes"]
+                .as_str()
+                .map(|fragment| reason.contains(&localized(fragment)))
+        })
+        .unwrap_or(false);
+    // An accepted case must name the missing support; a refused one may keep its pinned reason.
+    let unsupported = reason.contains(dual::ML_DSA_UNSUPPORTED_REASON);
+    assert!(
+        unsupported
+            || (case["ok"] == false
+                && (pinned || case["reason"].is_null() && case["reasonIncludes"].is_null())),
+        "{}: refused for {reason:?}, neither as unsupported nor for its pinned reason",
+        case["name"]
+    );
+    true
+}
+
 fn run_delegation_cases(section: &Value, keys: &BTreeMap<String, Value>) {
     let cases = section["cases"].as_array().expect("a delegation section");
     assert!(!cases.is_empty());
@@ -1122,6 +1195,9 @@ fn run_delegation_cases(section: &Value, keys: &BTreeMap<String, Value>) {
             &expected,
             &options(&merged(&section["options"], &case["options"])),
         );
+        if dual_case_without_pq(case, &result) {
+            continue;
+        }
         assert_eq!(
             result.is_ok(),
             case["ok"].as_bool().unwrap(),

@@ -13,7 +13,7 @@ use std::{
 use crate::ledger::SignedAnchor;
 
 const MAX_INPUT: usize = 1 << 20;
-const MAX_ENCODED_TOKEN: usize = ((MAX_INPUT + 2) / 3) * 4;
+const MAX_ENCODED_TOKEN: usize = MAX_INPUT.div_ceil(3) * 4;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -664,6 +664,7 @@ mod tests {
             trusted_issuers: vec![valid.anchor.issuer.clone()],
             quorum: AnchorQuorum::NOfM,
             max_anchor_lag_seconds: None,
+            required_algorithms: None,
         };
         let resolver = |_: &SignedAnchor| None;
         let q = verify_anchor_quorum(
