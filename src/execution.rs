@@ -280,6 +280,10 @@ pub struct ExecutionNonceStatus {
     pub dispatch_conflict: Vec<String>,
     /// Trusted, bound `contradicted` statements sampled after the effective deadline (§4.7.4).
     pub late_contradiction: Vec<String>,
+    /// Trusted, bound `confirmed` statements sampled after the effective deadline (§4.7.4). They never
+    /// change the status, extend the window or satisfy a policy that requires confirmation.
+    #[serde(default)]
+    pub late_confirmation: Vec<String>,
     /// Bound, in-window or late `contradicted` statements whose signature verified under a caller-provisioned
     /// key that did not establish trust — its validity could not be placed in time, the record lay
     /// outside it, or the entry was malformed (§4.7.4, §4.7.5). They cannot decide the status; they
@@ -314,6 +318,9 @@ pub struct ExecutionVerification {
     pub not_reported: Vec<String>,
     /// Nonces with a late contradiction — the alert that most needs escalation (§4.7.4).
     pub late_contradicted: Vec<String>,
+    /// Nonces with a late confirmation: the effect was observed, but outside the window (§4.7.4).
+    #[serde(default)]
+    pub late_confirmed: Vec<String>,
     /// Nonces with a contradiction under a provisioned key that established no trust (§4.7.4).
     pub untrusted_contradicted: Vec<String>,
     /// Nonces whose Dispatch Records disagree (§4.7.4).
@@ -1009,6 +1016,7 @@ pub fn evaluate_execution_evidence_with_options(
     // Per nonce: the governing Dispatch Record of its bound statements (first seen).
     let mut governing_by_nonce: HashMap<String, Dispatch> = HashMap::new();
     let mut late_contradictions: HashMap<String, Vec<String>> = HashMap::new();
+    let mut late_confirmations: HashMap<String, Vec<String>> = HashMap::new();
     let mut untrusted_contradictions: HashMap<String, Vec<String>> = HashMap::new();
     let mut continuity_records: BTreeMap<String, Vec<(u64, String)>> = BTreeMap::new();
     for (seq, leaf) in entries {
@@ -1094,11 +1102,15 @@ pub fn evaluate_execution_evidence_with_options(
                                 trusted,
                             )
                         } else if sampled > deadline_ms {
-                            if trusted && s.verdict == "contradicted" {
-                                late_contradictions
-                                    .entry(s.nonce.clone())
-                                    .or_default()
-                                    .push(seq.clone());
+                            if trusted {
+                                // Both verdicts are findings of their own (§4.7.4); neither is
+                                // counted by the status.
+                                let late = if s.verdict == "contradicted" {
+                                    &mut late_contradictions
+                                } else {
+                                    &mut late_confirmations
+                                };
+                                late.entry(s.nonce.clone()).or_default().push(seq.clone());
                             }
                             check(
                                 "stale",
@@ -1178,6 +1190,7 @@ pub fn evaluate_execution_evidence_with_options(
             Vec::new()
         };
         let late = late_contradictions.get(&nonce).cloned().unwrap_or_default();
+        let late_confirmation = late_confirmations.get(&nonce).cloned().unwrap_or_default();
         let untrusted = untrusted_contradictions
             .get(&nonce)
             .cloned()
@@ -1198,6 +1211,9 @@ pub fn evaluate_execution_evidence_with_options(
         if !late.is_empty() {
             result.late_contradicted.push(nonce.clone());
         }
+        if !late_confirmation.is_empty() {
+            result.late_confirmed.push(nonce.clone());
+        }
         result.by_nonce.insert(
             nonce.clone(),
             ExecutionNonceStatus {
@@ -1208,6 +1224,7 @@ pub fn evaluate_execution_evidence_with_options(
                 window_capped: deadline.is_some_and(|(_, capped)| capped),
                 dispatch_conflict: conflict,
                 late_contradiction: late,
+                late_confirmation,
                 untrusted_contradiction: untrusted,
                 evidence_seqs: evidence_seqs.get(&nonce).cloned().unwrap_or_default(),
             },
@@ -1630,6 +1647,7 @@ mod tests {
             );
             assert_eq!(summary(&r).1, "stale");
             assert_eq!(r.late_contradicted, [NONCE.to_string()]);
+            assert!(r.late_confirmed.is_empty());
             assert!(r.untrusted_contradicted.is_empty());
             // Without established key trust, lateness must still leave an untrusted finding.
             let r = evaluate(
@@ -1643,6 +1661,42 @@ mod tests {
             assert_eq!(r.untrusted_contradicted, [NONCE.to_string()]);
             assert_eq!(r.by_nonce[NONCE].untrusted_contradiction, ["102"]);
             assert!(r.late_contradicted.is_empty());
+        }
+
+        #[test]
+        fn a_late_trusted_confirmation_is_a_finding_and_never_a_status() {
+            let late = "2026-10-05T14:20:00.000Z";
+            let bare = policy(json!(spki()));
+            let r = evaluate(&entries("confirmed", late), Some(&bare), None, None);
+            assert_eq!(
+                summary(&r),
+                ("unconfirmed".into(), "stale".into(), true, Vec::new())
+            );
+            assert!(r.confirmed.is_empty());
+            assert_eq!(r.late_confirmed, [NONCE.to_string()]);
+            assert_eq!(r.by_nonce[NONCE].late_confirmation, ["102"]);
+            assert!(r.late_contradicted.is_empty());
+            // Early, untrusted under a bounded key, and verified only by the embedded key: not the finding.
+            let bounded = policy(json!({"key": spki(), "notAfter": "2026-10-07T00:00:00.000Z"}));
+            for (sampled, trust) in [
+                ("2026-10-05T13:00:00.000Z", Some(&bare)),
+                (late, Some(&bounded)),
+                (late, None),
+            ] {
+                let r = evaluate(&entries("confirmed", sampled), trust, None, None);
+                assert_eq!(summary(&r).1, "stale", "{sampled}");
+                assert!(r.late_confirmed.is_empty(), "{sampled}");
+                assert!(r.by_nonce[NONCE].late_confirmation.is_empty(), "{sampled}");
+            }
+            // A report stored by an earlier release has no such member and still loads.
+            let mut stored = serde_json::to_value(&r).unwrap();
+            stored.as_object_mut().unwrap().remove("late_confirmed");
+            stored["by_nonce"][NONCE]
+                .as_object_mut()
+                .unwrap()
+                .remove("late_confirmation");
+            let loaded: ExecutionVerification = serde_json::from_value(stored).unwrap();
+            assert!(loaded.late_confirmed.is_empty());
         }
 
         #[test]

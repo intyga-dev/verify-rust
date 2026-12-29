@@ -918,12 +918,19 @@ fn shared_execution_evidence_vectors() {
             "{name}: checks {:?}",
             r.execution.checks
         );
-        // Every §4.7.4 finding the case pins: late and untrusted contradictions, dispatch conflicts,
+        // Every §4.7.4 finding the case pins: late statements, untrusted contradictions, dispatch conflicts,
         // the window cap per nonce and per-source continuity.
         let f = &c["execution"]["findings"];
         if let Some(want) = f.get("lateContradicted") {
             let want: Vec<String> = serde_json::from_value(want.clone()).unwrap();
             assert_eq!(r.execution.late_contradicted, want, "{name}: late");
+        }
+        if let Some(want) = f.get("lateConfirmed") {
+            let want: Vec<String> = serde_json::from_value(want.clone()).unwrap();
+            assert_eq!(
+                r.execution.late_confirmed, want,
+                "{name}: late confirmation"
+            );
         }
         if let Some(want) = f.get("untrustedContradicted") {
             let want: Vec<String> = serde_json::from_value(want.clone()).unwrap();
@@ -962,6 +969,11 @@ fn shared_execution_evidence_vectors() {
                 !item.late_contradiction.is_empty(),
                 r.execution.late_contradicted.contains(nonce),
                 "{name}: {nonce} late"
+            );
+            assert_eq!(
+                !item.late_confirmation.is_empty(),
+                r.execution.late_confirmed.contains(nonce),
+                "{name}: {nonce} late confirmation"
             );
             assert_eq!(
                 !item.untrusted_contradiction.is_empty(),

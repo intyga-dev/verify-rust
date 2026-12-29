@@ -894,6 +894,8 @@ fn finish_execution(
         ));
     }
     for (nonce, item) in &r.execution.by_nonce {
+        // §4.7.4: a late confirmation does not make the status `confirmed`, so it cannot satisfy this
+        // policy; beside an in-window confirmation it is not a failure either.
         if item.status != "confirmed" {
             let seq = item
                 .dispatch_seq

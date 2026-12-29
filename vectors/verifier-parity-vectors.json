@@ -24243,7 +24243,7 @@
     }
   },
   "executionEvidence": {
-    "note": "DEWP §4.7 execution evidence (version 1.1, after the pre-publication review). `cases` are evidence bundles: run each with trustedRoots, evidencePolicy (whose keys may be bare SPKI strings or {key, notBefore?, notAfter?} — DEWP §4.7.5), signaturePolicy, now (evaluation time), skewSeconds, maxWindowSeconds and requireExecutionConfirmed as given; a case with `policy` carries a Rekor-witnessed anchor in its checkpoint and pins the log key in options.rekorSpki (pass it as the anchor policy and the Rekor external key). Then assert ok, execution.byNonce statuses, the per-statement checks (seq, status, trusted) in bundle order, each key of execution.findings that is present (lateContradicted, dispatchConflicts, windowCapped per nonce, sources continuity) and, where present, the per-entry signature checks. `proofs` are single inclusion proofs; `execution` is the expected statement check or null. `statements` are statement-parser cases; `builder` pins the canonical statement bytes. `trustFiles` are SDK cases for the `intyga-evidence-sources` trust-file loader (docs/API.md §2e): parse `text`; an `ok` case must load and yield `policy` — source → keys in file order, each a bare SPKI string or {key, notBefore?, notAfter?} exactly as given — and a refused one must fail to load. Verifier ports may ignore this subsection.",
+    "note": "DEWP §4.7 execution evidence (version 1.1, after the pre-publication review; the lateConfirmed finding is version 1.3). `cases` are evidence bundles: run each with trustedRoots, evidencePolicy (whose keys may be bare SPKI strings or {key, notBefore?, notAfter?} — DEWP §4.7.5), signaturePolicy, now (evaluation time), skewSeconds, maxWindowSeconds and requireExecutionConfirmed as given; a case with `policy` carries a Rekor-witnessed anchor in its checkpoint and pins the log key in options.rekorSpki (pass it as the anchor policy and the Rekor external key). Then assert ok, execution.byNonce statuses, the per-statement checks (seq, status, trusted) in bundle order, each key of execution.findings that is present (lateContradicted, lateConfirmed, dispatchConflicts, windowCapped per nonce, sources continuity) and, where present, the per-entry signature checks. `proofs` are single inclusion proofs; `execution` is the expected statement check or null. `statements` are statement-parser cases; `builder` pins the canonical statement bytes. `trustFiles` are SDK cases for the `intyga-evidence-sources` trust-file loader (docs/API.md §2e): parse `text`; an `ok` case must load and yield `policy` — source → keys in file order, each a bare SPKI string or {key, notBefore?, notAfter?} exactly as given — and a refused one must fail to load. Verifier ports may ignore this subsection.",
     "cases": [
       {
         "name": "confirmed",
@@ -24535,6 +24535,7 @@
           ],
           "findings": {
             "lateContradicted": [],
+            "lateConfirmed": [],
             "dispatchConflicts": [],
             "windowCapped": {
               "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": false
@@ -27946,7 +27947,10 @@
             }
           ],
           "findings": {
-            "lateContradicted": []
+            "lateContradicted": [],
+            "lateConfirmed": [
+              "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d"
+            ]
           }
         }
       },
@@ -28180,7 +28184,10 @@
               "status": "stale",
               "trusted": true
             }
-          ]
+          ],
+          "findings": {
+            "lateConfirmed": []
+          }
         }
       },
       {
@@ -37377,7 +37384,10 @@
           "findings": {
             "windowCapped": {
               "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": true
-            }
+            },
+            "lateConfirmed": [
+              "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d"
+            ]
           }
         }
       },
@@ -38317,6 +38327,771 @@
           ],
           "findings": {
             "lateContradicted": []
+          }
+        }
+      },
+      {
+        "name": "untrusted-late-confirmation-is-not-a-finding",
+        "bundle": {
+          "protocol": "DEWP",
+          "kind": "dewp.audit.evidence-bundle",
+          "version": "1.0",
+          "profile": "trust.intyga.audit.v1",
+          "exportedAt": "2026-10-06T00:00:00.000Z",
+          "tenant": {
+            "id": "tenant-x",
+            "name": "Tenant X"
+          },
+          "range": {
+            "from": "2026-10-05T00:00:00.000Z",
+            "to": "2026-10-06T00:00:00.000Z"
+          },
+          "tenantSequenceCommitment": {
+            "tenantId": "tenant-x",
+            "firstTenantSeq": "1",
+            "lastTenantSeq": "3"
+          },
+          "entries": [
+            {
+              "event": {
+                "seq": "100",
+                "createdAt": "2026-10-05T13:59:00.000Z",
+                "type": "AUTHZ_APPROVED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:human:approver",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T13:59:00.000Z",
+                  "event": "AUTHZ_APPROVED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:human:approver",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKsxAedWfFWRjVd2IOa4nFcxgH55Ng2ZDS6GgcomaTnK8chhFAat62vzBbCG8iRyh541ku5m/X3OZZOh4mAWMfg==",
+                  "signedPayload": "{\"actionType\":\"breaker:open\",\"display\":\"Open breaker Q7 at substation North\",\"evidence\":null,\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"params\":{\"breaker\":\"Q7\"},\"target\":\"substation-north\",\"type\":\"div-intent-verification\",\"v\":1}",
+                  "signature": "L4a1TuMXQmc0HU/OHHi0x47dveJCqjuEZ8qpWHbcJtfUPDK3C/bjBzc5sLESQefhIP+GzJEnbR0i7PxB57u83g==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "100",
+                  "tenantSeq": "1"
+                }
+              },
+              "proof": {
+                "seq": "100",
+                "leaf": "633a4719db89e5217839a7dfb144a270f526b477a88fce0ea38e2a7ea32f3f08",
+                "blockIndex": "0",
+                "blockRoot": "3f29bd7ea1b195b8681980432fa6ffeea6a6f8dc13a2c40ed97f67978c4e192f",
+                "blockProof": [
+                  {
+                    "siblingHash": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "ebb4099d3c60d3b56aa17b50d10f14b69e8aba8463345e2d11885c51243b80b1",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 0,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "3c06be0c88b7c38c839c8695db9846232f05d08eccefa4582dbc78bee539e4c7",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "101",
+                "createdAt": "2026-10-05T14:00:00.000Z",
+                "type": "EXECUTION_DISPATCHED",
+                "outcome": "PENDING",
+                "signerDid": null,
+                "sigAlg": null,
+                "canonical": {
+                  "createdAt": "2026-10-05T14:00:00.000Z",
+                  "event": "EXECUTION_DISPATCHED",
+                  "outcome": "PENDING",
+                  "detail": null,
+                  "metadata": {
+                    "evidenceDeadline": "2026-10-05T14:10:00.000Z",
+                    "nonce": "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d",
+                    "payloadSha256": "c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682"
+                  },
+                  "signerDid": null,
+                  "signerPublicKey": null,
+                  "signedPayload": null,
+                  "signature": null,
+                  "sigAlg": null,
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "101",
+                  "tenantSeq": "2"
+                }
+              },
+              "proof": {
+                "seq": "101",
+                "leaf": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                "blockIndex": "0",
+                "blockRoot": "3f29bd7ea1b195b8681980432fa6ffeea6a6f8dc13a2c40ed97f67978c4e192f",
+                "blockProof": [
+                  {
+                    "siblingHash": "633a4719db89e5217839a7dfb144a270f526b477a88fce0ea38e2a7ea32f3f08",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "ebb4099d3c60d3b56aa17b50d10f14b69e8aba8463345e2d11885c51243b80b1",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 1,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "3c06be0c88b7c38c839c8695db9846232f05d08eccefa4582dbc78bee539e4c7",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "102",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONFIRMED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONFIRMED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:20:00.000Z\",\"sampledAt\":\"2026-10-05T14:20:00.000Z\",\"sequence\":1,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"confirmed\"}",
+                  "signature": "+j5nT3eMH/bRR308GIFNTEcYh7nWAB7kI16AerMPwCvqU7K/SeNLv3VREGz1XkLyQp1P36Ux8wjkqDu2usOKIA==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "102",
+                  "tenantSeq": "3"
+                }
+              },
+              "proof": {
+                "seq": "102",
+                "leaf": "5183f9d90e651e83276486856a1ffc3f2ee13ce4dd5c6cfccf1b8e35da89d618",
+                "blockIndex": "0",
+                "blockRoot": "3f29bd7ea1b195b8681980432fa6ffeea6a6f8dc13a2c40ed97f67978c4e192f",
+                "blockProof": [
+                  {
+                    "siblingHash": "5183f9d90e651e83276486856a1ffc3f2ee13ce4dd5c6cfccf1b8e35da89d618",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "d1e825b810480f15a02109f8b056c4a577d87a38d729d3bc214209105c86fead",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 2,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "3c06be0c88b7c38c839c8695db9846232f05d08eccefa4582dbc78bee539e4c7",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            }
+          ],
+          "checkpoints": [
+            {
+              "id": "cp-x",
+              "anchorRef": "self://x",
+              "root": "3c06be0c88b7c38c839c8695db9846232f05d08eccefa4582dbc78bee539e4c7",
+              "seqStart": "100",
+              "seqEnd": "102",
+              "entryCount": 3,
+              "anchoredAt": "2026-10-05T23:59:00.000Z",
+              "prevChainHash": "",
+              "chainHash": "a1958b3298bc7d422264069330fdc82d8d9603f24d9ed19b467e9efaac15daaf"
+            }
+          ]
+        },
+        "options": {
+          "trustedRoots": [
+            "3c06be0c88b7c38c839c8695db9846232f05d08eccefa4582dbc78bee539e4c7"
+          ],
+          "now": "2026-10-05T14:30:00.000Z"
+        },
+        "ok": true,
+        "execution": {
+          "byNonce": {
+            "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": "unconfirmed"
+          },
+          "checks": [
+            {
+              "seq": "102",
+              "status": "stale",
+              "trusted": false
+            }
+          ],
+          "findings": {
+            "lateConfirmed": [],
+            "untrustedContradicted": []
+          }
+        }
+      },
+      {
+        "name": "unbound-late-confirmation-is-not-a-finding",
+        "bundle": {
+          "protocol": "DEWP",
+          "kind": "dewp.audit.evidence-bundle",
+          "version": "1.0",
+          "profile": "trust.intyga.audit.v1",
+          "exportedAt": "2026-10-06T00:00:00.000Z",
+          "tenant": {
+            "id": "tenant-x",
+            "name": "Tenant X"
+          },
+          "range": {
+            "from": "2026-10-05T00:00:00.000Z",
+            "to": "2026-10-06T00:00:00.000Z"
+          },
+          "tenantSequenceCommitment": {
+            "tenantId": "tenant-x",
+            "firstTenantSeq": "1",
+            "lastTenantSeq": "3"
+          },
+          "entries": [
+            {
+              "event": {
+                "seq": "100",
+                "createdAt": "2026-10-05T13:59:00.000Z",
+                "type": "AUTHZ_APPROVED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:human:approver",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T13:59:00.000Z",
+                  "event": "AUTHZ_APPROVED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:human:approver",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKsxAedWfFWRjVd2IOa4nFcxgH55Ng2ZDS6GgcomaTnK8chhFAat62vzBbCG8iRyh541ku5m/X3OZZOh4mAWMfg==",
+                  "signedPayload": "{\"actionType\":\"breaker:open\",\"display\":\"Open breaker Q7 at substation North\",\"evidence\":null,\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"params\":{\"breaker\":\"Q7\"},\"target\":\"substation-north\",\"type\":\"div-intent-verification\",\"v\":1}",
+                  "signature": "arbgnWmjab+llX6p/sIVuPv7ABPt+XMID1ArGTfS+Gv30fjgdLsucLY/HRJzuCGwxVx6YHprH/48VddZREHDEA==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "100",
+                  "tenantSeq": "1"
+                }
+              },
+              "proof": {
+                "seq": "100",
+                "leaf": "7e1169419cc96d9dd6d21f95fb895643bc025ab7ba96804de3c423b50d9bd3fa",
+                "blockIndex": "0",
+                "blockRoot": "8f5c74f97b1716adcbe1a33089421e06ccb2c2365ee88d1d836654f225acc19b",
+                "blockProof": [
+                  {
+                    "siblingHash": "269bbd95785ba7633534bfe830d047fe60d591f828817c1dd715ce509f35eb39",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "103bb8456dee48a09510b799be46133b58dadc0e56f88f1fb4046a0103158653",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 0,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "73aee0f9936dc466f3606368783091373251668dc9a52f4da90974ea2b6d8cb0",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "101",
+                "createdAt": "2026-10-05T14:00:00.000Z",
+                "type": "EXECUTION_DISPATCHED",
+                "outcome": "PENDING",
+                "signerDid": null,
+                "sigAlg": null,
+                "canonical": {
+                  "createdAt": "2026-10-05T14:00:00.000Z",
+                  "event": "EXECUTION_DISPATCHED",
+                  "outcome": "PENDING",
+                  "detail": null,
+                  "metadata": {
+                    "evidenceDeadline": "2026-10-05T14:10:00.000Z",
+                    "nonce": "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d",
+                    "payloadSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  "signerDid": null,
+                  "signerPublicKey": null,
+                  "signedPayload": null,
+                  "signature": null,
+                  "sigAlg": null,
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "101",
+                  "tenantSeq": "2"
+                }
+              },
+              "proof": {
+                "seq": "101",
+                "leaf": "269bbd95785ba7633534bfe830d047fe60d591f828817c1dd715ce509f35eb39",
+                "blockIndex": "0",
+                "blockRoot": "8f5c74f97b1716adcbe1a33089421e06ccb2c2365ee88d1d836654f225acc19b",
+                "blockProof": [
+                  {
+                    "siblingHash": "7e1169419cc96d9dd6d21f95fb895643bc025ab7ba96804de3c423b50d9bd3fa",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "103bb8456dee48a09510b799be46133b58dadc0e56f88f1fb4046a0103158653",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 1,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "73aee0f9936dc466f3606368783091373251668dc9a52f4da90974ea2b6d8cb0",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "102",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONFIRMED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONFIRMED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:20:00.000Z\",\"sampledAt\":\"2026-10-05T14:20:00.000Z\",\"sequence\":1,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"confirmed\"}",
+                  "signature": "XmBEMvcZWx714do9VoL44EOtVAiqfXoqiNhCqcHIqoLmTAi7bZguNahrRvBJ/bY3IbsS3VeuyNjCBHrrl74XKg==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "102",
+                  "tenantSeq": "3"
+                }
+              },
+              "proof": {
+                "seq": "102",
+                "leaf": "e7d64523f2aea2ec762d3b59d7b81e051c6ab9a626b85ee39540ef008e2ef7a8",
+                "blockIndex": "0",
+                "blockRoot": "8f5c74f97b1716adcbe1a33089421e06ccb2c2365ee88d1d836654f225acc19b",
+                "blockProof": [
+                  {
+                    "siblingHash": "e7d64523f2aea2ec762d3b59d7b81e051c6ab9a626b85ee39540ef008e2ef7a8",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "7670e59b390244ed6c1b6885755ff27d57bc4827e38b0e052420a7055d48f22f",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 2,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "73aee0f9936dc466f3606368783091373251668dc9a52f4da90974ea2b6d8cb0",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            }
+          ],
+          "checkpoints": [
+            {
+              "id": "cp-x",
+              "anchorRef": "self://x",
+              "root": "73aee0f9936dc466f3606368783091373251668dc9a52f4da90974ea2b6d8cb0",
+              "seqStart": "100",
+              "seqEnd": "102",
+              "entryCount": 3,
+              "anchoredAt": "2026-10-05T23:59:00.000Z",
+              "prevChainHash": "",
+              "chainHash": "7c6e4390d20ef626f53b65c8e236f2a294c5a970c9a440ea910a4725fb80af7a"
+            }
+          ]
+        },
+        "options": {
+          "trustedRoots": [
+            "73aee0f9936dc466f3606368783091373251668dc9a52f4da90974ea2b6d8cb0"
+          ],
+          "evidencePolicy": {
+            "trustedSources": {
+              "did:example:relay-7": [
+                "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA=="
+              ]
+            }
+          },
+          "now": "2026-10-05T14:30:00.000Z"
+        },
+        "ok": true,
+        "execution": {
+          "byNonce": {
+            "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": "unconfirmed"
+          },
+          "checks": [
+            {
+              "seq": "102",
+              "status": "unbound",
+              "trusted": true
+            }
+          ],
+          "findings": {
+            "lateConfirmed": []
+          }
+        }
+      },
+      {
+        "name": "late-confirmation-does-not-clear-a-contradiction",
+        "bundle": {
+          "protocol": "DEWP",
+          "kind": "dewp.audit.evidence-bundle",
+          "version": "1.0",
+          "profile": "trust.intyga.audit.v1",
+          "exportedAt": "2026-10-06T00:00:00.000Z",
+          "tenant": {
+            "id": "tenant-x",
+            "name": "Tenant X"
+          },
+          "range": {
+            "from": "2026-10-05T00:00:00.000Z",
+            "to": "2026-10-06T00:00:00.000Z"
+          },
+          "tenantSequenceCommitment": {
+            "tenantId": "tenant-x",
+            "firstTenantSeq": "1",
+            "lastTenantSeq": "4"
+          },
+          "entries": [
+            {
+              "event": {
+                "seq": "100",
+                "createdAt": "2026-10-05T13:59:00.000Z",
+                "type": "AUTHZ_APPROVED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:human:approver",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T13:59:00.000Z",
+                  "event": "AUTHZ_APPROVED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:human:approver",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKsxAedWfFWRjVd2IOa4nFcxgH55Ng2ZDS6GgcomaTnK8chhFAat62vzBbCG8iRyh541ku5m/X3OZZOh4mAWMfg==",
+                  "signedPayload": "{\"actionType\":\"breaker:open\",\"display\":\"Open breaker Q7 at substation North\",\"evidence\":null,\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"params\":{\"breaker\":\"Q7\"},\"target\":\"substation-north\",\"type\":\"div-intent-verification\",\"v\":1}",
+                  "signature": "seNDYXkanZbHkHBhAw3E67v4P1M8PtzMEjBTWSPS7WtFMlhOqgzxckXPozE1kaTZNYw85COF43fQhG4hn0G95Q==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "100",
+                  "tenantSeq": "1"
+                }
+              },
+              "proof": {
+                "seq": "100",
+                "leaf": "2cdebf9e571fd9d968d29c26cdbc4d8d4c5091bf7b8a6edaafc9efaaa5f8df9a",
+                "blockIndex": "0",
+                "blockRoot": "c42b3900018f703ab2da9162605d7736f6981f8182a8ec4fa4e441dcebdc5e92",
+                "blockProof": [
+                  {
+                    "siblingHash": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "8ba3a084936b27bff8766ab78e15f840da382deae823126f0f097d32df96dcdc",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 0,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "57efc437a736b302c525a22a8828e12d63091e91594862b9f273c0afa41f8c06",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "101",
+                "createdAt": "2026-10-05T14:00:00.000Z",
+                "type": "EXECUTION_DISPATCHED",
+                "outcome": "PENDING",
+                "signerDid": null,
+                "sigAlg": null,
+                "canonical": {
+                  "createdAt": "2026-10-05T14:00:00.000Z",
+                  "event": "EXECUTION_DISPATCHED",
+                  "outcome": "PENDING",
+                  "detail": null,
+                  "metadata": {
+                    "evidenceDeadline": "2026-10-05T14:10:00.000Z",
+                    "nonce": "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d",
+                    "payloadSha256": "c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682"
+                  },
+                  "signerDid": null,
+                  "signerPublicKey": null,
+                  "signedPayload": null,
+                  "signature": null,
+                  "sigAlg": null,
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "101",
+                  "tenantSeq": "2"
+                }
+              },
+              "proof": {
+                "seq": "101",
+                "leaf": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                "blockIndex": "0",
+                "blockRoot": "c42b3900018f703ab2da9162605d7736f6981f8182a8ec4fa4e441dcebdc5e92",
+                "blockProof": [
+                  {
+                    "siblingHash": "2cdebf9e571fd9d968d29c26cdbc4d8d4c5091bf7b8a6edaafc9efaaa5f8df9a",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "8ba3a084936b27bff8766ab78e15f840da382deae823126f0f097d32df96dcdc",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 1,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "57efc437a736b302c525a22a8828e12d63091e91594862b9f273c0afa41f8c06",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "102",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONTRADICTED",
+                "outcome": "FAILURE",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONTRADICTED",
+                  "outcome": "FAILURE",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:02:11.000Z\",\"sampledAt\":\"2026-10-05T14:02:09.500Z\",\"sequence\":1,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"contradicted\"}",
+                  "signature": "Z4pd24AqYintcQ/3it11vah2aA0y8bhTmwxilS95UAIjEXB96qJ1r/YFIu0jkezb1qlKixg0/iKyupQnU5fJkQ==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "102",
+                  "tenantSeq": "3"
+                }
+              },
+              "proof": {
+                "seq": "102",
+                "leaf": "b13d01cdc97d995ae3539f5615ea139aa435b76eadbe808e4b560037155ab43d",
+                "blockIndex": "0",
+                "blockRoot": "c42b3900018f703ab2da9162605d7736f6981f8182a8ec4fa4e441dcebdc5e92",
+                "blockProof": [
+                  {
+                    "siblingHash": "7f3d63bd5a1ebe4d58bc875a9b1ca20d7f34480aa582dfc73a907245e4374811",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "cb239fb3cba9a26d3e0ed018c03360fd0a9af858d103c0d2ca83134edd23b29a",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 2,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "57efc437a736b302c525a22a8828e12d63091e91594862b9f273c0afa41f8c06",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "103",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONFIRMED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONFIRMED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:20:00.000Z\",\"sampledAt\":\"2026-10-05T14:20:00.000Z\",\"sequence\":2,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"confirmed\"}",
+                  "signature": "Z5mmlE97VNg13UZ7nqX9Z5rSHKB0BiUmUlnA5b8ys5fQ0QUWukl1wIw9fEIbf5/RAQ27RP7u082pH12+q5oDEA==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "103",
+                  "tenantSeq": "4"
+                }
+              },
+              "proof": {
+                "seq": "103",
+                "leaf": "7f3d63bd5a1ebe4d58bc875a9b1ca20d7f34480aa582dfc73a907245e4374811",
+                "blockIndex": "0",
+                "blockRoot": "c42b3900018f703ab2da9162605d7736f6981f8182a8ec4fa4e441dcebdc5e92",
+                "blockProof": [
+                  {
+                    "siblingHash": "b13d01cdc97d995ae3539f5615ea139aa435b76eadbe808e4b560037155ab43d",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "cb239fb3cba9a26d3e0ed018c03360fd0a9af858d103c0d2ca83134edd23b29a",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 3,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "57efc437a736b302c525a22a8828e12d63091e91594862b9f273c0afa41f8c06",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            }
+          ],
+          "checkpoints": [
+            {
+              "id": "cp-x",
+              "anchorRef": "self://x",
+              "root": "57efc437a736b302c525a22a8828e12d63091e91594862b9f273c0afa41f8c06",
+              "seqStart": "100",
+              "seqEnd": "103",
+              "entryCount": 4,
+              "anchoredAt": "2026-10-05T23:59:00.000Z",
+              "prevChainHash": "",
+              "chainHash": "884f1d5fb3ae1d571cc3b16e1ddc9869aeed962209e5a4cbbc9e192929650766"
+            }
+          ]
+        },
+        "options": {
+          "trustedRoots": [
+            "57efc437a736b302c525a22a8828e12d63091e91594862b9f273c0afa41f8c06"
+          ],
+          "evidencePolicy": {
+            "trustedSources": {
+              "did:example:relay-7": [
+                "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA=="
+              ]
+            }
+          },
+          "now": "2026-10-05T14:30:00.000Z"
+        },
+        "ok": true,
+        "execution": {
+          "byNonce": {
+            "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": "contradicted"
+          },
+          "checks": [
+            {
+              "seq": "102",
+              "status": "verified",
+              "trusted": true
+            },
+            {
+              "seq": "103",
+              "status": "stale",
+              "trusted": true
+            }
+          ],
+          "findings": {
+            "lateContradicted": [],
+            "lateConfirmed": [
+              "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d"
+            ]
           }
         }
       },
@@ -42009,6 +42784,545 @@
           ],
           "findings": {
             "lateContradicted": [
+              "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d"
+            ]
+          }
+        }
+      },
+      {
+        "name": "late-confirmation-fails-required",
+        "bundle": {
+          "protocol": "DEWP",
+          "kind": "dewp.audit.evidence-bundle",
+          "version": "1.0",
+          "profile": "trust.intyga.audit.v1",
+          "exportedAt": "2026-10-06T00:00:00.000Z",
+          "tenant": {
+            "id": "tenant-x",
+            "name": "Tenant X"
+          },
+          "range": {
+            "from": "2026-10-05T00:00:00.000Z",
+            "to": "2026-10-06T00:00:00.000Z"
+          },
+          "tenantSequenceCommitment": {
+            "tenantId": "tenant-x",
+            "firstTenantSeq": "1",
+            "lastTenantSeq": "3"
+          },
+          "entries": [
+            {
+              "event": {
+                "seq": "100",
+                "createdAt": "2026-10-05T13:59:00.000Z",
+                "type": "AUTHZ_APPROVED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:human:approver",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T13:59:00.000Z",
+                  "event": "AUTHZ_APPROVED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:human:approver",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKsxAedWfFWRjVd2IOa4nFcxgH55Ng2ZDS6GgcomaTnK8chhFAat62vzBbCG8iRyh541ku5m/X3OZZOh4mAWMfg==",
+                  "signedPayload": "{\"actionType\":\"breaker:open\",\"display\":\"Open breaker Q7 at substation North\",\"evidence\":null,\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"params\":{\"breaker\":\"Q7\"},\"target\":\"substation-north\",\"type\":\"div-intent-verification\",\"v\":1}",
+                  "signature": "XnmutT3ZJGVtkLmXogXQMy7CJPwmlC6LYEHQs9vxo3M+iI5ffxYGYaNNTeEIN5RhOLujOFO3JaXnzXG5q3WpHA==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "100",
+                  "tenantSeq": "1"
+                }
+              },
+              "proof": {
+                "seq": "100",
+                "leaf": "07f51b61db89b3c765271079979826e7173199caee71be44e58a905d3915f473",
+                "blockIndex": "0",
+                "blockRoot": "804bc9f507d9328abd14bbc031d72557b3f19fd09f26f30ede6ed7e13239a37e",
+                "blockProof": [
+                  {
+                    "siblingHash": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "5ad574efa631ab749f5c39788158f06ab022a1c77d1acbaf17b3f5f99967a5f6",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 0,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "a6f9ce7d13b4cc16f84f51cafafd5c409cf92c2eac39816c98c71ea6f623f6e9",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "101",
+                "createdAt": "2026-10-05T14:00:00.000Z",
+                "type": "EXECUTION_DISPATCHED",
+                "outcome": "PENDING",
+                "signerDid": null,
+                "sigAlg": null,
+                "canonical": {
+                  "createdAt": "2026-10-05T14:00:00.000Z",
+                  "event": "EXECUTION_DISPATCHED",
+                  "outcome": "PENDING",
+                  "detail": null,
+                  "metadata": {
+                    "evidenceDeadline": "2026-10-05T14:10:00.000Z",
+                    "nonce": "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d",
+                    "payloadSha256": "c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682"
+                  },
+                  "signerDid": null,
+                  "signerPublicKey": null,
+                  "signedPayload": null,
+                  "signature": null,
+                  "sigAlg": null,
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "101",
+                  "tenantSeq": "2"
+                }
+              },
+              "proof": {
+                "seq": "101",
+                "leaf": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                "blockIndex": "0",
+                "blockRoot": "804bc9f507d9328abd14bbc031d72557b3f19fd09f26f30ede6ed7e13239a37e",
+                "blockProof": [
+                  {
+                    "siblingHash": "07f51b61db89b3c765271079979826e7173199caee71be44e58a905d3915f473",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "5ad574efa631ab749f5c39788158f06ab022a1c77d1acbaf17b3f5f99967a5f6",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 1,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "a6f9ce7d13b4cc16f84f51cafafd5c409cf92c2eac39816c98c71ea6f623f6e9",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "102",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONFIRMED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONFIRMED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:20:00.000Z\",\"sampledAt\":\"2026-10-05T14:20:00.000Z\",\"sequence\":1,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"confirmed\"}",
+                  "signature": "4Bi5fg/vW0dAVB7yASgvniyh1T4o4YXf5+Hoa2bKfp6X1u8XHG8Mq+rr8t0O38pRGtInOZruNE6ygrRLiF46GA==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "102",
+                  "tenantSeq": "3"
+                }
+              },
+              "proof": {
+                "seq": "102",
+                "leaf": "1e91fc4deac86024b71c184cdf5b3812f91979219e495eb2e183b7ca624b0929",
+                "blockIndex": "0",
+                "blockRoot": "804bc9f507d9328abd14bbc031d72557b3f19fd09f26f30ede6ed7e13239a37e",
+                "blockProof": [
+                  {
+                    "siblingHash": "1e91fc4deac86024b71c184cdf5b3812f91979219e495eb2e183b7ca624b0929",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "29a93435456ada9d26e0b3c4bb3bb558747a21c86d8807f1455eb9faeb60ac23",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 2,
+                "blockLeafCount": 3,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "a6f9ce7d13b4cc16f84f51cafafd5c409cf92c2eac39816c98c71ea6f623f6e9",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            }
+          ],
+          "checkpoints": [
+            {
+              "id": "cp-x",
+              "anchorRef": "self://x",
+              "root": "a6f9ce7d13b4cc16f84f51cafafd5c409cf92c2eac39816c98c71ea6f623f6e9",
+              "seqStart": "100",
+              "seqEnd": "102",
+              "entryCount": 3,
+              "anchoredAt": "2026-10-05T23:59:00.000Z",
+              "prevChainHash": "",
+              "chainHash": "adbded414a2ef806a564581ad398924325c40a8d33e2115f58d1a2fb205835a5"
+            }
+          ]
+        },
+        "options": {
+          "trustedRoots": [
+            "a6f9ce7d13b4cc16f84f51cafafd5c409cf92c2eac39816c98c71ea6f623f6e9"
+          ],
+          "evidencePolicy": {
+            "trustedSources": {
+              "did:example:relay-7": [
+                "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA=="
+              ]
+            }
+          },
+          "now": "2026-10-05T14:30:00.000Z",
+          "requireExecutionConfirmed": true
+        },
+        "ok": false,
+        "execution": {
+          "byNonce": {
+            "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": "unconfirmed"
+          },
+          "checks": [
+            {
+              "seq": "102",
+              "status": "stale",
+              "trusted": true
+            }
+          ],
+          "findings": {
+            "lateConfirmed": [
+              "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d"
+            ]
+          }
+        }
+      },
+      {
+        "name": "late-confirmation-beside-confirmed-passes-required",
+        "bundle": {
+          "protocol": "DEWP",
+          "kind": "dewp.audit.evidence-bundle",
+          "version": "1.0",
+          "profile": "trust.intyga.audit.v1",
+          "exportedAt": "2026-10-06T00:00:00.000Z",
+          "tenant": {
+            "id": "tenant-x",
+            "name": "Tenant X"
+          },
+          "range": {
+            "from": "2026-10-05T00:00:00.000Z",
+            "to": "2026-10-06T00:00:00.000Z"
+          },
+          "tenantSequenceCommitment": {
+            "tenantId": "tenant-x",
+            "firstTenantSeq": "1",
+            "lastTenantSeq": "4"
+          },
+          "entries": [
+            {
+              "event": {
+                "seq": "100",
+                "createdAt": "2026-10-05T13:59:00.000Z",
+                "type": "AUTHZ_APPROVED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:human:approver",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T13:59:00.000Z",
+                  "event": "AUTHZ_APPROVED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:human:approver",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKsxAedWfFWRjVd2IOa4nFcxgH55Ng2ZDS6GgcomaTnK8chhFAat62vzBbCG8iRyh541ku5m/X3OZZOh4mAWMfg==",
+                  "signedPayload": "{\"actionType\":\"breaker:open\",\"display\":\"Open breaker Q7 at substation North\",\"evidence\":null,\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"params\":{\"breaker\":\"Q7\"},\"target\":\"substation-north\",\"type\":\"div-intent-verification\",\"v\":1}",
+                  "signature": "JqQeOLAIIWBzpodNaTY9wPUAIdIBsVXrMxvA6I+oyhFudwhX8Xw1qhF1X5RbmRRi7h5YF+iDCzbIHX7wYSiGAg==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "100",
+                  "tenantSeq": "1"
+                }
+              },
+              "proof": {
+                "seq": "100",
+                "leaf": "f3c100921e45d8d736b0b5ac21ab13081bd49be0b14c301048fe0bd77fdb5aa7",
+                "blockIndex": "0",
+                "blockRoot": "215da2bbfc854ce93d705861026cc1171b438485381b4474e52c2c1137c61426",
+                "blockProof": [
+                  {
+                    "siblingHash": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "65a286df797082eddd25a4968da7ad4063f3c5fec7661d2685e4316947f711eb",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 0,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "24fcd4674686f298d557b5bcd9fc0190e7a0e3486b2235dd8ab7a213ffb985c2",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "101",
+                "createdAt": "2026-10-05T14:00:00.000Z",
+                "type": "EXECUTION_DISPATCHED",
+                "outcome": "PENDING",
+                "signerDid": null,
+                "sigAlg": null,
+                "canonical": {
+                  "createdAt": "2026-10-05T14:00:00.000Z",
+                  "event": "EXECUTION_DISPATCHED",
+                  "outcome": "PENDING",
+                  "detail": null,
+                  "metadata": {
+                    "evidenceDeadline": "2026-10-05T14:10:00.000Z",
+                    "nonce": "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d",
+                    "payloadSha256": "c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682"
+                  },
+                  "signerDid": null,
+                  "signerPublicKey": null,
+                  "signedPayload": null,
+                  "signature": null,
+                  "sigAlg": null,
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "101",
+                  "tenantSeq": "2"
+                }
+              },
+              "proof": {
+                "seq": "101",
+                "leaf": "ff3e1d71da1ca922f367675cd9a95bf2fcfa64c2749ad24a4c25ddae3a8f59e8",
+                "blockIndex": "0",
+                "blockRoot": "215da2bbfc854ce93d705861026cc1171b438485381b4474e52c2c1137c61426",
+                "blockProof": [
+                  {
+                    "siblingHash": "f3c100921e45d8d736b0b5ac21ab13081bd49be0b14c301048fe0bd77fdb5aa7",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "65a286df797082eddd25a4968da7ad4063f3c5fec7661d2685e4316947f711eb",
+                    "siblingPosition": "RIGHT"
+                  }
+                ],
+                "leafIndex": 1,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "24fcd4674686f298d557b5bcd9fc0190e7a0e3486b2235dd8ab7a213ffb985c2",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "102",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONFIRMED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONFIRMED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:02:11.000Z\",\"sampledAt\":\"2026-10-05T14:02:09.500Z\",\"sequence\":1,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"confirmed\"}",
+                  "signature": "TMwWkhb7NxZazpvLsR97O6ODJZ8beAl2TlzF+yMUHJ+qgByMSblwMsO5DAdiqo/G10JoGiWPnSqJ9nIGRM4g1w==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "102",
+                  "tenantSeq": "3"
+                }
+              },
+              "proof": {
+                "seq": "102",
+                "leaf": "86c5ee225a610cfb0578056aa8c7e86330c32cf33faff52f81f9af32f01cea66",
+                "blockIndex": "0",
+                "blockRoot": "215da2bbfc854ce93d705861026cc1171b438485381b4474e52c2c1137c61426",
+                "blockProof": [
+                  {
+                    "siblingHash": "e056067902a7f2af6a978fc8686cc33e06853eac6794c401517417d2ab35cf7e",
+                    "siblingPosition": "RIGHT"
+                  },
+                  {
+                    "siblingHash": "ed02a130ad97e811e46dd94dc1d54d95325c1c3c12115e0e9c4a5bb8a46e0b39",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 2,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "24fcd4674686f298d557b5bcd9fc0190e7a0e3486b2235dd8ab7a213ffb985c2",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            },
+            {
+              "event": {
+                "seq": "103",
+                "createdAt": "2026-10-05T14:03:00.000Z",
+                "type": "EXECUTION_CONFIRMED",
+                "outcome": "SUCCESS",
+                "signerDid": "did:example:relay-7",
+                "sigAlg": "ES256",
+                "canonical": {
+                  "createdAt": "2026-10-05T14:03:00.000Z",
+                  "event": "EXECUTION_CONFIRMED",
+                  "outcome": "SUCCESS",
+                  "detail": null,
+                  "metadata": null,
+                  "signerDid": "did:example:relay-7",
+                  "signerPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA==",
+                  "signedPayload": "{\"approval\":{\"nonce\":\"4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d\",\"payloadSha256\":\"c5ddc97ca4507d1681efb34b83cb25c43a631e4a10931eb51424258b0ba49682\"},\"observation\":{\"breaker\":\"open\",\"currentA\":0,\"previousCurrentA\":412},\"observedAt\":\"2026-10-05T14:20:00.000Z\",\"sampledAt\":\"2026-10-05T14:20:00.000Z\",\"sequence\":2,\"source\":\"did:example:relay-7\",\"type\":\"dewp-execution-evidence\",\"v\":1,\"verdict\":\"confirmed\"}",
+                  "signature": "O59alpXZwqoADZs+WPLiU2Ku007vzruaQh/1z5QMdXTN6F4pz4ZXd8EULUrOKzwKYFK7k1JTnAD4fREqO2tplg==",
+                  "sigAlg": "ES256",
+                  "isBillable": false,
+                  "tenantId": "tenant-x",
+                  "actorNodeId": null,
+                  "subjectNodeId": null,
+                  "edgeId": null,
+                  "challengeId": "challenge-1",
+                  "seq": "103",
+                  "tenantSeq": "4"
+                }
+              },
+              "proof": {
+                "seq": "103",
+                "leaf": "e056067902a7f2af6a978fc8686cc33e06853eac6794c401517417d2ab35cf7e",
+                "blockIndex": "0",
+                "blockRoot": "215da2bbfc854ce93d705861026cc1171b438485381b4474e52c2c1137c61426",
+                "blockProof": [
+                  {
+                    "siblingHash": "86c5ee225a610cfb0578056aa8c7e86330c32cf33faff52f81f9af32f01cea66",
+                    "siblingPosition": "LEFT"
+                  },
+                  {
+                    "siblingHash": "ed02a130ad97e811e46dd94dc1d54d95325c1c3c12115e0e9c4a5bb8a46e0b39",
+                    "siblingPosition": "LEFT"
+                  }
+                ],
+                "leafIndex": 3,
+                "blockLeafCount": 4,
+                "checkpointId": "cp-x",
+                "checkpointRoot": "24fcd4674686f298d557b5bcd9fc0190e7a0e3486b2235dd8ab7a213ffb985c2",
+                "checkpointProof": [],
+                "checkpointLeafIndex": 0,
+                "checkpointLeafCount": 1,
+                "anchorRef": "self://x",
+                "anchored": true
+              }
+            }
+          ],
+          "checkpoints": [
+            {
+              "id": "cp-x",
+              "anchorRef": "self://x",
+              "root": "24fcd4674686f298d557b5bcd9fc0190e7a0e3486b2235dd8ab7a213ffb985c2",
+              "seqStart": "100",
+              "seqEnd": "103",
+              "entryCount": 4,
+              "anchoredAt": "2026-10-05T23:59:00.000Z",
+              "prevChainHash": "",
+              "chainHash": "3d2afc073d6442f0ecc6b3e325fe466af85d6c9b2039b3d1b552ac664536b395"
+            }
+          ]
+        },
+        "options": {
+          "trustedRoots": [
+            "24fcd4674686f298d557b5bcd9fc0190e7a0e3486b2235dd8ab7a213ffb985c2"
+          ],
+          "evidencePolicy": {
+            "trustedSources": {
+              "did:example:relay-7": [
+                "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsxvA0eiMdIRpVovFr7kTwUgze7lICftNWzc2RgPY3iD11kFJUvkOZh89vBbrXsvM6X7f7mgpwN7HZaN8NXMfpA=="
+              ]
+            }
+          },
+          "now": "2026-10-05T14:30:00.000Z",
+          "requireExecutionConfirmed": true
+        },
+        "ok": true,
+        "execution": {
+          "byNonce": {
+            "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d": "confirmed"
+          },
+          "checks": [
+            {
+              "seq": "102",
+              "status": "verified",
+              "trusted": true
+            },
+            {
+              "seq": "103",
+              "status": "stale",
+              "trusted": true
+            }
+          ],
+          "findings": {
+            "lateContradicted": [],
+            "lateConfirmed": [
               "4f6c1c9e-1b8a-4e2f-9d3a-7c2b5e8f0a1d"
             ]
           }

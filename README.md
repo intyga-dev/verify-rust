@@ -188,14 +188,16 @@ verification. `ExecutionOptions`:
   A negative value falls back to the default.
 - `require_execution_confirmed` — fail unless the bundle reports at least one nonce and every one is
   `confirmed`, with no dispatch conflict, late contradiction, untrusted contradiction, source gap or
-  divergence, and no `COMMITMENT_ONLY` entry in the covered bundle. Without this option, redacted
+  divergence, and no `COMMITMENT_ONLY` entry in the covered bundle. A late confirmation neither
+  satisfies this nor fails it. Without this option, redacted
   entries retain inclusion-only validity and remain reported as commitment-only.
 
 The result's `execution` carries one check per Evidence Record (`status`, `reason`, `trusted`,
 `nonce`, `verdict`, `source`, `sequence`), a per-nonce report (`status`, the governing
 `dispatch_seq`, `evidence_deadline`, `effective_deadline`, `window_capped`, `dispatch_conflict`,
-`late_contradiction`, `untrusted_contradiction`, `evidence_seqs`) for every nonce an Approval,
-Dispatch or Evidence Record names, the status lists, `late_contradicted`, `untrusted_contradicted`
+`late_contradiction`, `late_confirmation`, `untrusted_contradiction`, `evidence_seqs`) for every nonce an Approval,
+Dispatch or Evidence Record names, the status lists, `late_contradicted`, `late_confirmed`
+(a trusted, bound `confirmed` sampled after the window: reported, never counted), `untrusted_contradicted`
 (a bound, in-window or late `contradicted` whose signature verified under a provisioned key that established
 no trust — never silent, never counted; not reported for the embedded key) and
 `dispatch_conflicts`, and `sources`: per-source continuity over the statements whose signature
