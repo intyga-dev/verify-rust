@@ -3,6 +3,12 @@
 All notable changes to `intyga-verify` (Rust) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [2.6.1]
+
+- README: build the expected `params` from what you are about to run, never from `receipt.params`, which is an
+  unsigned echo (DIV §4.4.1). A new test pins that editing the echo cannot carry a swapped action. No
+  change to verification.
+
 ## [2.6.0]
 
 - DEWP 1.3.0 **late confirmation** (§4.7.4, specification edition 1.6.0): a trusted, bound `confirmed`

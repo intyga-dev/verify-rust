@@ -4731,6 +4731,35 @@ mod tests {
         assert!(res.is_err(), "tampered params must not verify");
     }
 
+    /// `receipt.params`, like `receipt.target` and `receipt.action_type`, is an unsigned echo of the
+    /// payload (DIV §4.4.1). Whoever holds a receipt can edit it: rewriting it to match a swapped
+    /// action must not make the swap verify, and rewriting it alone changes nothing.
+    #[test]
+    fn test_webauthn_edited_params_echo_cannot_carry_a_swapped_action() {
+        const MISMATCH: &str = "target/params/actionType do not match what was approved";
+        let v = load_webauthn_vector();
+        let opts = wa_opts(Some(&v.origin), Some(&v.rp_id));
+        let params = json!({ "amount": 99999 });
+
+        let mut receipt = v.receipt.clone();
+        let mut expected = load_webauthn_vector().expected;
+        receipt.params = params.clone();
+        expected.params = params;
+        let res = verify_approval_receipt_with_options(&receipt, &expected, &opts);
+        assert_eq!(res, Err(MISMATCH.to_string()));
+
+        receipt.target = Some("prod-payments-eu".to_string());
+        receipt.action_type = Some("payments.refund".to_string());
+        expected.target = "prod-payments-eu".to_string();
+        expected.action_type = "payments.refund".to_string();
+        let res = verify_approval_receipt_with_options(&receipt, &expected, &opts);
+        assert_eq!(res, Err(MISMATCH.to_string()));
+
+        // The refusal comes from the caller's own values, not from the edit.
+        let res = verify_approval_receipt_with_options(&receipt, &v.expected, &opts);
+        assert!(res.is_ok(), "{res:?}");
+    }
+
     /// The no-rule-matched policy: single-sig, no hardware requirement, no four-eyes.
     fn default_requirement() -> ApprovalRequirement {
         ApprovalRequirement {

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-09-26T15:50:20.911Z",
+  "generated": "2026-12-30T08:36:36.509Z",
   "note": "Cross-language DEWP ledger vectors (docs/DEWP.md). Consumed by ALL FIVE ledger verifiers: TS (@intyga/verify), Go, Rust, Java, and Python. Regenerate ONLY on a deliberate format change.",
   "domainTags": {
     "leaf": "0x00",
@@ -321,6 +321,27 @@
       "expected": false
     },
     {
+      "name": "padding-forgery-revived-by-uppercased-leaf",
+      "reason": "every sibling is canonical and only the leaf is uppercase: it decodes to the same 32 bytes, so the root still recomputes, but the string self-pairing comparison no longer matches. DEWP §4.4's 64-character lowercase hex rule applies to the leaf as well as to the siblings",
+      "leaf": "B563A5E69628743929EDDEC0CCFEB0745C39577E12A72E84915EDD6633CB97F2",
+      "proof": [
+        {
+          "siblingHash": "b563a5e69628743929eddec0ccfeb0745c39577e12a72e84915edd6633cb97f2",
+          "siblingPosition": "LEFT"
+        },
+        {
+          "siblingHash": "ed692f01f7f6c46930d7ad8f9adad3f9f38b7379cf6a8d2f399a0ba1e914fe25",
+          "siblingPosition": "LEFT"
+        }
+      ],
+      "root": "9725a8cf4154eb2b9fc5722dc2e65536eb09eba37150859f97132466815de2ae",
+      "bounds": {
+        "index": 3,
+        "leafCount": 4
+      },
+      "expected": false
+    },
+    {
       "name": "uppercased-root-refused",
       "reason": "the path itself is honest, so this pins the ENCODING rule rather than the tree: digests are 64-character lowercase hex (DEWP §4.4), and a verifier that case-folds its inputs to be lenient — the obvious way to 'fix' this case — reopens the uppercased-sibling forgery above",
       "leaf": "b563a5e69628743929eddec0ccfeb0745c39577e12a72e84915edd6633cb97f2",
@@ -377,8 +398,8 @@
   },
   "signedAnchor": {
     "signerKey": {
-      "spkiB64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIU4JBZFRpuf0xD84k7keRajyrKzCPFoeG8Nfc9DIsnykHJCRUml5g0ggxZXSa3sSPsTBoXDZdLAgACMeZJGetQ==",
-      "pkcs8B64": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg2W3P7cQp3On6xz+M9lkWnj+9UYkr0lP8NatsOHN6OqmhRANCAAQhTgkFkVGm5/TEPziTuR5FqPKsrMI8Wh4bw19z0MiyfKQckJFSaXmDSCDFldJrexI+xMGhcNl0sCAAIx5kkZ61"
+      "spkiB64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEClBC2mEL1E4gposJpSglc9pfgWSbmbQ9EhsB2GknJpcYHvMrZx6QPelGBOR70JfdJC2h48o8kj3aduWidZ+dOQ==",
+      "pkcs8B64": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgTlJ4LHqe9T30RHbuF7q3InXIWSH4RU729jILG4nd/dehRANCAAQKUELaYQvUTiCmiwmlKCVz2l+BZJuZtD0SGwHYaScmlxge8ytnHpA96UYE5HvQl90kLaHjyjySPdp25aJ1n505"
     },
     "cases": [
       {
@@ -392,7 +413,7 @@
           "seqEnd": "6",
           "chainHash": "327c094f8b837cca9671fe8a3469e82024924421fe06e098541f524774c6cfc8",
           "keyId": "vector-anchor-key-1",
-          "signature": "MEUCIQDnpQ45owvnPibfiImZxfDDMuA25ZE/1KWSDuLawDY5JwIgXK5Y4AvWa4D0OmJLFAx4E2ugjO9iCQ1XusiPQ2sP6Jo="
+          "signature": "MEQCIAL5li6V2OL/SY3qSLWx18ITuykvbJ+zdXW6ry4JMqe0AiArJHqLDbcBiReGdPHkbLxiXE2hRn0NNbb8lgwhRQAANw=="
         },
         "digestHex": "787550e9196dd77145147508e50e0ba4618fed4eb8d0ae9940203a0f2a05e95c",
         "expectOk": true
@@ -408,7 +429,7 @@
           "seqEnd": "6",
           "chainHash": "327c094f8b837cca9671fe8a3469e82024924421fe06e098541f524774c6cfc8",
           "keyId": "vector-anchor-key-1",
-          "signature": "5KBW7BAi1sg/o47hhvfUfu+BPPx3KvSE2kaT8PSTHiXmPXznUTI/0dQGwfZfZXXaElz4nwM3srWaP4FZsozPdw=="
+          "signature": "sRMslTqhLo7P5SA3lGjU2xBPToYTb4UeieGeCd2IUXNcF0PQNRD8ZsABvaPOJxKB8FElz0yaCkV/vxPXqJYrRw=="
         },
         "digestHex": "787550e9196dd77145147508e50e0ba4618fed4eb8d0ae9940203a0f2a05e95c",
         "expectOk": true
@@ -424,7 +445,7 @@
           "seqEnd": "6",
           "chainHash": "327c094f8b837cca9671fe8a3469e82024924421fe06e098541f524774c6cfc8",
           "keyId": "vector-anchor-key-1",
-          "signature": "MEUCIQDnpQ45owvnPibfiImZxfDDMuA25ZE/1KWSDuLawDY5JwIgXK5Y4AvWa4D0OmJLFAx4E2ugjO9iCQ1XusiPQ2sP6Jo="
+          "signature": "MEQCIAL5li6V2OL/SY3qSLWx18ITuykvbJ+zdXW6ry4JMqe0AiArJHqLDbcBiReGdPHkbLxiXE2hRn0NNbb8lgwhRQAANw=="
         },
         "expectOk": false
       },
@@ -439,7 +460,7 @@
           "seqEnd": "7",
           "chainHash": "327c094f8b837cca9671fe8a3469e82024924421fe06e098541f524774c6cfc8",
           "keyId": "vector-anchor-key-1",
-          "signature": "MEUCIQDnpQ45owvnPibfiImZxfDDMuA25ZE/1KWSDuLawDY5JwIgXK5Y4AvWa4D0OmJLFAx4E2ugjO9iCQ1XusiPQ2sP6Jo="
+          "signature": "MEQCIAL5li6V2OL/SY3qSLWx18ITuykvbJ+zdXW6ry4JMqe0AiArJHqLDbcBiReGdPHkbLxiXE2hRn0NNbb8lgwhRQAANw=="
         },
         "expectOk": false
       },
@@ -454,7 +475,7 @@
           "seqEnd": "6",
           "chainHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           "keyId": "vector-anchor-key-1",
-          "signature": "MEUCIQDnpQ45owvnPibfiImZxfDDMuA25ZE/1KWSDuLawDY5JwIgXK5Y4AvWa4D0OmJLFAx4E2ugjO9iCQ1XusiPQ2sP6Jo="
+          "signature": "MEQCIAL5li6V2OL/SY3qSLWx18ITuykvbJ+zdXW6ry4JMqe0AiArJHqLDbcBiReGdPHkbLxiXE2hRn0NNbb8lgwhRQAANw=="
         },
         "expectOk": false
       }

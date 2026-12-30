@@ -55,6 +55,11 @@ let opts = VerifyOptions {
 let signers = verify_approval_receipt_with_options(&receipt, &expected, &opts)?;
 ```
 
+**Build `Expected::params` from what you are about to run, never from `receipt.params`.** The `params`,
+`target` and `action_type` on the receipt are an unsigned echo for display (DIV §4.4.1): anyone who holds
+the receipt can edit them, and the verifier ignores them. Passing them back as the expectation only
+compares the receipt with itself, and says nothing about what your code will execute.
+
 **Quorum trust.** Key-only trust is accepted only for a one-approval requirement without
 `requesterCannotApprove`. Multi-approver quorums and separation of duties require a DID/identity
 anchor and otherwise fail closed (DIV §5 step 3b). Several credentials for one DID count as one
