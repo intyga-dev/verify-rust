@@ -8,6 +8,7 @@ All notable changes to `intyga-verify` (Rust) are documented here. The format fo
 - README: build the expected `params` from what you are about to run, never from `receipt.params`, which is an
   unsigned echo (DIV §4.4.1). A new test pins that editing the echo cannot carry a swapped action. No
   change to verification.
+- README: where the console exports the trust-anchor file, with a direct link.
 
 ## [2.6.0]
 
